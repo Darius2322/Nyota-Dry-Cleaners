@@ -1,4 +1,4 @@
-# Nyota Dry Cleaners & Laundry — Web App
+# King's Dry Cleaners & Laundry — Web App
 
 A real, database-backed booking/tracking/admin/worker system for Nyota Dry
 Cleaners & Laundry (Kisii, Nyanchwa), built with React + Vite + Supabase.

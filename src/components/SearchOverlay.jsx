@@ -18,7 +18,7 @@ const INDEX = [
   { title: "Book a Service", section: "Booking", path: "/booking", desc: "Start a new laundry or dry cleaning request." },
   { title: "Track My Request", section: "Tracking", path: "/track", desc: "Check the status of an existing request." },
   { title: "Gallery", section: "Gallery", path: "/gallery", desc: "Photos of our work and facility." },
-  { title: "About Us", section: "About", path: "/about", desc: "Learn about Nyota Dry Cleaners & Laundry." },
+  { title: "About Us", section: "About", path: "/about", desc: "Learn about King's Dry Cleaners & Laundry." },
   { title: "Reviews", section: "Reviews", path: "/reviews", desc: "What our customers say about us." },
   { title: "Contact & Location", section: "Contact", path: "/contact", desc: "Phone, WhatsApp, email and our location in Kisii, Nyanchwa." },
   { title: "Pickup & Delivery", section: "Info", path: "/pickup-delivery", desc: "How pickup and delivery works." },

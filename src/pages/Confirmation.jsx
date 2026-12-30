@@ -1,13 +1,15 @@
+import { useBusinessSettings } from "../lib/useBusinessSettings";
 import React, { useEffect, useState } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { CheckCircle2, MessageCircle, Copy, Check } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { WA_BASE } from "../lib/constants";
+import { BRAND } from "../lib/constants";
 import { Button, Section, H2, Chip, Spinner, EmptyState } from "../components/UI";
 import { Badge } from "../components/UI";
 import { TicketCard, DocumentActions } from "../components/Ticket";
 
 export default function Confirmation() {
+  const { waHref } = useBusinessSettings();
   const { requestNumber } = useParams();
   const location = useLocation();
   const nav = useNavigate();
@@ -65,7 +67,7 @@ export default function Confirmation() {
       <DocumentActions req={record} kind={record.payment_status !== "paid" && tab === "receipt" ? "ticket" : tab} />
       <div className="no-print" style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 20 }}>
         <Button variant="primary" onClick={() => nav("/track")}>Track My Request</Button>
-        <Button variant="whatsapp" onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent(`Hello Nyota Dry Cleaners, I am asking about request ${record.public_request_number}.`)}`, "_blank")}><MessageCircle size={16} /> WhatsApp Nyota</Button>
+        {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, I am asking about request ${record.public_request_number}.`), "_blank")}><MessageCircle size={16} /> WhatsApp Us</Button>}
         <Button variant="ghost" onClick={() => nav("/")}>Back to Home</Button>
       </div>
     </Section>

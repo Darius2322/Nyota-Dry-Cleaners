@@ -9,9 +9,9 @@ export const C = {
   gold: "#FFD83D",
 };
 
-export const PHONE_DISPLAY = "0742 178 765";
-export const PHONE_INTL = "254742178765";
-export const WA_BASE = `https://wa.me/${PHONE_INTL}`;
+export const BRAND = "King's Dry Cleaners";
+// Phone, WhatsApp number and email are NOT stored in the code. They are set in
+// Admin -> Business Profile and read through useBusinessSettings().
 
 // Mirrors public.normalize_kenyan_phone() in the SQL schema, so the UI can
 // preview the normalized number before it ever reaches the database.

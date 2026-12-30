@@ -1,4 +1,4 @@
-const CACHE = "nyota-v1";
+const CACHE = "kings-v1";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (e) => {

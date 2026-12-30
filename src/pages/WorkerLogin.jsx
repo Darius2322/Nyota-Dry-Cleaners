@@ -2,7 +2,8 @@ import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Users, Lock } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { Section, H2, Field, TextInput, PasswordInput, Button } from "../components/UI";
+import { Field, TextInput, PasswordInput, Button } from "../components/UI";
+import { AuthShell } from "../components/AuthShell";
 
 export default function WorkerLogin() {
   const nav = useNavigate();
@@ -29,17 +30,12 @@ export default function WorkerLogin() {
   }
 
   return (
-    <Section>
-      <div style={{ maxWidth: 380, margin: "0 auto", textAlign: "center" }}>
-        <Users size={34} color="#0638B8" style={{ marginBottom: 10 }} />
-        <H2>Worker Login</H2>
-        <p style={{ color: "#6B7695", fontSize: 13, marginBottom: 18 }}>Sign in with the account your admin created for you.</p>
+    <AuthShell icon={Users} title="Worker Login" subtitle="Sign in with the account your admin created for you.">
         <Field label="Email" required><TextInput type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password" required><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} /></Field>
-        {err && <div style={{ color: "#B23131", fontSize: 13, marginBottom: 12 }}>{err}</div>}
+        {err && <div className="auth-error">{err}</div>}
         <Button variant="primary" full disabled={loading} onClick={login}><Lock size={16} /> {loading ? "Signing in…" : "Log In"}</Button>
-        <div style={{ marginTop: 14 }}><Link to="/admin" style={{ color: "#075FE5", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>Admin? Log in here →</Link></div>
-      </div>
-    </Section>
+        <Link to="/admin" className="auth-link">Admin? Log in here →</Link>
+    </AuthShell>
   );
 }

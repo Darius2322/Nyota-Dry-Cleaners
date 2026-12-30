@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Loader2, AlertCircle, Phone, MessageCircle, MapPin, Zap, LocateFixed } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { C, PHONE_DISPLAY, PHONE_INTL, WA_BASE, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, KENYA_COUNTIES, normalizeKenyanPhone } from "../lib/constants";
+import { C, BRAND, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, KENYA_COUNTIES, normalizeKenyanPhone } from "../lib/constants";
+import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button, Chip, Field, TextInput, TextArea, Select, SearchableSelect, Section, Eyebrow, H2, Spinner } from "../components/UI";
 import { SERVICES as SERVICE_ICONS } from "./Services";
 
@@ -39,6 +40,7 @@ function StepProgress({ step }) {
 const DRAFT_KEY = "nyota-booking-draft"; // sessionStorage only — survives an accidental refresh, cleared on submit
 
 export default function Booking() {
+  const { waHref, telHref } = useBusinessSettings();
   const nav = useNavigate();
   const [params] = useSearchParams();
   const preselect = params.get("service");
@@ -386,11 +388,11 @@ export default function Booking() {
               <div style={{ background: C.paleBlue, borderRadius: 12, padding: 18 }}>
                 <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
                   <MapPin size={18} color={C.royal} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <div style={{ fontSize: 13.5, color: "#4A5578" }}>Bring your laundry to Nyota Dry Cleaners, Kisii, Nyanchwa, near Kisii Eye Hospital.</div>
+                  <div style={{ fontSize: 13.5, color: "#4A5578" }}>Bring your laundry to {BRAND}, Kisii, Nyanchwa, near Kisii Eye Hospital.</div>
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <Button variant="secondary" onClick={() => window.open(`tel:${PHONE_INTL}`)}><Phone size={15} /> Call for Directions</Button>
-                  <Button variant="whatsapp" onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent("Hello Nyota Dry Cleaners, could you send me directions to your shop?")}`, "_blank")}><MessageCircle size={15} /> WhatsApp for Directions</Button>
+                  {telHref && <Button variant="secondary" onClick={() => window.open(telHref)}><Phone size={15} /> Call for Directions</Button>}
+                  {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, could you send me directions to your shop?`), "_blank")}><MessageCircle size={15} /> WhatsApp for Directions</Button>}
                 </div>
               </div>
             ) : (
@@ -526,7 +528,7 @@ export default function Booking() {
                 <div style={{ display: "flex", gap: 8, marginBottom: 10 }}><AlertCircle size={17} style={{ flexShrink: 0 }} />{error}</div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <Button variant="secondary" style={{ padding: "8px 14px", fontSize: 13 }} onClick={submit} disabled={submitting}>Try Again</Button>
-                  <Button variant="whatsapp" style={{ padding: "8px 14px", fontSize: 13 }} onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent("Hello Nyota Dry Cleaners, I'm having trouble submitting my laundry request on the site.")}`, "_blank")}><MessageCircle size={14} /> WhatsApp Us</Button>
+                  {waHref() && <Button variant="whatsapp" style={{ padding: "8px 14px", fontSize: 13 }} onClick={() => window.open(waHref(`Hello ${BRAND}, I'm having trouble submitting my laundry request on the site.`), "_blank")}><MessageCircle size={14} /> WhatsApp Us</Button>}
                 </div>
               </div>
             )}

@@ -54,7 +54,7 @@ export default function GalleryPage() {
       {loading ? (
         <Spinner label="Loading photos…" />
       ) : filtered.length === 0 ? (
-        <EmptyState icon={ImageIcon} title="No photos published yet" desc="Check back soon — the Nyota team updates this regularly." />
+        <EmptyState icon={ImageIcon} title="No photos published yet" desc="Check back soon — our team updates this regularly." />
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14 }}>
           {filtered.map((img, idx) => (

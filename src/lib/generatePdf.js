@@ -1,6 +1,7 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
-import { PHONE_DISPLAY, fmtDate, STATUS_LABEL } from "./constants";
+import { supabase } from "./supabaseClient";
+import { fmtDate, STATUS_LABEL } from "./constants";
 import { trackingUrl } from "../components/RequestQR";
 
 // Converts /logo-lockup.png into a data URL jsPDF can embed. Falls back to
@@ -27,13 +28,16 @@ export async function downloadTicketPdf(req, kind = "ticket") {
     QRCode.toDataURL(trackingUrl(req.public_request_number), { width: 220, margin: 2, color: { dark: "#102A72", light: "#FFFFFF" } }),
   ]);
 
+  const { data: business } = await supabase.from("business_settings").select("phone").eq("id", 1).single();
+  const phonePrefix = business?.phone ? `${business.phone} · ` : "";
+
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = 56;
   let y = 56;
 
   if (logoDataUrl) {
-    try { doc.addImage(logoDataUrl, "PNG", marginX, y, 110, 40); } catch { /* corrupted/unsupported image — skip, header text still prints */ }
+    try { doc.addImage(logoDataUrl, "PNG", marginX, y, 110, 48); } catch { /* corrupted/unsupported image — skip, header text still prints */ }
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
@@ -90,7 +94,7 @@ export async function downloadTicketPdf(req, kind = "ticket") {
   doc.setFont("helvetica", "normal");
   doc.text("Scan to track your laundry", pageWidth / 2, y, { align: "center" });
   y += 24;
-  doc.text(`${PHONE_DISPLAY} · Kisii, Nyanchwa, near Kisii Eye Hospital`, pageWidth / 2, y, { align: "center" });
+  doc.text(`${phonePrefix}Kisii, Nyanchwa, near Kisii Eye Hospital`, pageWidth / 2, y, { align: "center" });
 
   doc.save(`${req.public_request_number}-${kind}.pdf`);
 }

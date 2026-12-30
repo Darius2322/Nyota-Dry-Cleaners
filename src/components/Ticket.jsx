@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Printer, Download, Loader2 } from "lucide-react";
-import { C, PHONE_DISPLAY, fmtDate, STATUS_LABEL } from "../lib/constants";
+import { C, BRAND, fmtDate, STATUS_LABEL } from "../lib/constants";
+import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button } from "./UI";
 import { RequestQR } from "./RequestQR";
 import { downloadTicketPdf } from "../lib/generatePdf";
@@ -9,11 +10,12 @@ import { downloadTicketPdf } from "../lib/generatePdf";
 // or the equivalent fields from a freshly-created request. It intentionally
 // never includes internal_notes, assigned_worker_id, or raw ids.
 export function TicketCard({ req, kind = "ticket" }) {
+  const { phone } = useBusinessSettings();
   const serviceName = req.custom_service ? `Other — ${req.custom_service}` : req.service_name;
   return (
     <div className="printable-ticket" style={{ background: "#fff", border: `2px solid ${C.royal}`, borderRadius: 16, padding: 26, maxWidth: 440, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <img src="/logo-lockup.png" alt="Nyota Dry Cleaners" style={{ height: 30 }} />
+        <img src="/logo-lockup.png" alt={BRAND} style={{ height: 30 }} />
         <div style={{ fontSize: 11, fontWeight: 700, color: C.bright, textTransform: "uppercase", letterSpacing: 1 }}>
           {kind === "receipt" ? "Service Receipt" : "Service Ticket"}
         </div>
@@ -37,7 +39,7 @@ export function TicketCard({ req, kind = "ticket" }) {
         <RequestQR requestNumber={req.public_request_number} />
       </div>
       <div style={{ marginTop: 4, textAlign: "center", fontSize: 11.5, color: "#8792A8" }}>
-        {PHONE_DISPLAY} · Kisii, Nyanchwa, near Kisii Eye Hospital<br />Track anytime under Track Request on our site.
+        {phone && `${phone} · `}Kisii, Nyanchwa, near Kisii Eye Hospital<br />Track anytime under Track Request on our site.
       </div>
       {kind === "receipt" && req.payment_status !== "paid" && (
         <div style={{ marginTop: 10, fontSize: 10.5, color: "#B23131", textAlign: "center" }}>This is not proof of payment.</div>

@@ -1,7 +1,7 @@
 {
-  "name": "Nyota Dry Cleaners & Laundry",
-  "short_name": "Nyota Laundry",
-  "description": "Book laundry, track requests, and reach Nyota Dry Cleaners in Kisii.",
+  "name": "King's Dry Cleaners & Laundry",
+  "short_name": "King's Laundry",
+  "description": "Book laundry, track requests, and reach King's Dry Cleaners in Kisii.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5F8FF",

@@ -1,13 +1,15 @@
+import { useBusinessSettings } from "../lib/useBusinessSettings";
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { Search, Loader2, CheckCircle2, Circle, X, MessageCircle, Phone, Copy, Check, Share2 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { PHONE_INTL, WA_BASE, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
+import { BRAND, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
 import { Field, TextInput, Button, Chip, Section, Eyebrow, H2 } from "../components/UI";
 import { TicketCard, DocumentActions } from "../components/Ticket";
 import { ReturnPreferencePicker, ReviewModal } from "../components/TrackExtras";
 
 export default function TrackPage() {
+  const { waHref, telHref } = useBusinessSettings();
   const [params] = useSearchParams();
   const nav = useNavigate();
   const [reqNo, setReqNo] = useState(params.get("request") || "");
@@ -20,7 +22,7 @@ export default function TrackPage() {
   const [showReview, setShowReview] = useState(false);
 
   async function shareThisRequest() {
-    const shareData = { title: "Nyota Dry Cleaners", text: `My laundry request ${result.public_request_number} is all done — thanks Nyota Dry Cleaners!`, url: window.location.origin };
+    const shareData = { title: BRAND, text: `My laundry request ${result.public_request_number} is all done — thanks ${BRAND}!`, url: window.location.origin };
     if (navigator.share) {
       try { await navigator.share(shareData); } catch {}
       return;
@@ -120,7 +122,7 @@ export default function TrackPage() {
                 <CheckCircle2 size={30} color="#0C7A3D" style={{ marginBottom: 8 }} />
                 <div style={{ fontWeight: 800, color: "#102A72", fontSize: 18 }}>Thank you, {result.customer_name}! ✓</div>
                 <p style={{ color: "#6B7695", fontSize: 13.5, maxWidth: 380, margin: "0 auto 16px" }}>
-                  Your laundry was completed{result.completed_at ? ` on ${fmtDate(result.completed_at)}` : ""}. Thank you for trusting Nyota Dry Cleaners with your laundry — we look forward to serving you again next time!
+                  Your laundry was completed{result.completed_at ? ` on ${fmtDate(result.completed_at)}` : ""}. Thank you for trusting {BRAND} with your laundry — we look forward to serving you again next time!
                 </p>
                 <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
                   <Button variant="primary" onClick={() => setShowReview(true)}>⭐ Leave a Review</Button>
@@ -164,8 +166,8 @@ export default function TrackPage() {
             <TicketCard req={result} kind={result.payment_status !== "paid" && tab === "receipt" ? "ticket" : tab} />
             <DocumentActions req={result} kind={result.payment_status !== "paid" && tab === "receipt" ? "ticket" : tab} />
             <div className="no-print" style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}>
-              <Button variant="whatsapp" onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent(`Hello Nyota Dry Cleaners, I am asking about request ${result.public_request_number}.`)}`, "_blank")}><MessageCircle size={16} /> WhatsApp Us</Button>
-              <Button variant="secondary" onClick={() => window.open(`tel:${PHONE_INTL}`)}><Phone size={16} /> Call Us</Button>
+              {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, I am asking about request ${result.public_request_number}.`), "_blank")}><MessageCircle size={16} /> WhatsApp Us</Button>}
+              {telHref && <Button variant="secondary" onClick={() => window.open(telHref)}><Phone size={16} /> Call Us</Button>}
             </div>
           </div>
         )}

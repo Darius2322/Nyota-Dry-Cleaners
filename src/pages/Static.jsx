@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Phone, MapPin, MessageCircle, ArrowRight, Mail, Facebook, Instagram } from "lucide-react";
-import { PHONE_DISPLAY, PHONE_INTL, WA_BASE, fmtDateTime } from "../lib/constants";
+import { BRAND, fmtDateTime } from "../lib/constants";
 import { useBusinessSettings, formatHoursLine } from "../lib/useBusinessSettings";
 import { supabase } from "../lib/supabaseClient";
 import { SOCIAL_ICON_COMPONENTS } from "../components/SocialIcons";
@@ -13,7 +13,7 @@ export function AboutPage() {
       <Eyebrow>About Us</Eyebrow>
       <H2>Who We Are</H2>
       <p style={{ color: "#4A5578", lineHeight: 1.7, maxWidth: 640, fontSize: 15, marginBottom: 30 }}>
-        Nyota Dry Cleaners & Laundry serves the Kisii Nyanchwa community, based near Kisii Eye Hospital.
+        {BRAND} & Laundry serves the Kisii Nyanchwa community, based near Kisii Eye Hospital.
         We handle washing, dry cleaning, ironing, folding and deep cleaning — with care for every step,
         from the moment your laundry reaches us to the moment it's back in your hands, fresh and neatly folded.
       </p>
@@ -95,7 +95,7 @@ export function PickupDeliveryPage() {
 }
 
 export function ContactPage() {
-  const { settings, socials } = useBusinessSettings();
+  const { settings, socials, phone, telHref, waHref } = useBusinessSettings();
   const hours = settings.business_hours;
   const SOCIAL_ICONS = SOCIAL_ICON_COMPONENTS;
   const [fb, setFb] = useState({ name: "", contact: "", type: "feedback", request_number: "", message: "" });
@@ -145,11 +145,11 @@ export function ContactPage() {
       <Section>
         <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 420, flex: 1, minWidth: 280 }}>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}><Phone size={18} color="#0638B8" /><a href={`tel:${PHONE_INTL}`} style={{ color: "#102A72", fontWeight: 600, textDecoration: "none" }}>{settings.phone || PHONE_DISPLAY}</a></div>
+        {telHref && <div style={{ display: "flex", gap: 10, alignItems: "center" }}><Phone size={18} color="#0638B8" /><a href={telHref} style={{ color: "#102A72", fontWeight: 600, textDecoration: "none" }}>{phone}</a></div>}
         {settings.email && <div style={{ display: "flex", gap: 10, alignItems: "center" }}><Mail size={18} color="#0638B8" /><a href={`mailto:${settings.email}`} style={{ color: "#102A72", fontWeight: 600, textDecoration: "none" }}>{settings.email}</a></div>}
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}><MapPin size={18} color="#0638B8" /><span style={{ color: "#102A72" }}>{settings.address}</span></div>
         {settings.maps_url && <a href={settings.maps_url} target="_blank" rel="noreferrer" style={{ color: "#075FE5", fontWeight: 600, fontSize: 13.5 }}>Open in Google Maps →</a>}
-        <Button variant="whatsapp" onClick={() => window.open(WA_BASE, "_blank")}><MessageCircle size={16} /> Message Us on WhatsApp</Button>
+        {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(), "_blank")}><MessageCircle size={16} /> Message Us on WhatsApp</Button>}
 
         {hours && (
           <div style={{ marginTop: 10, background: "#F4F7FD", borderRadius: 12, padding: 16 }}>
@@ -207,6 +207,7 @@ export function ContactPage() {
 const inputStyle = { padding: "11px 14px", borderRadius: 10, border: "1.5px solid #DDE4F0", fontSize: 14, color: "#102A72", fontFamily: "'Inter', sans-serif" };
 
 export function FAQPage() {
+  const { phone } = useBusinessSettings();
   const faqs = [
     ["What services do you offer?", "Laundry washing, dry cleaning, ironing, folding, deep cleaning, and anything you describe under Other."],
     ["Where are you located?", "Kisii, Nyanchwa, near Kisii Eye Hospital."],
@@ -216,7 +217,7 @@ export function FAQPage() {
     ["How do I track my request?", "Go to Track My Request and enter your request number and phone number."],
     ["What happens after I submit a request?", "You'll receive a unique request number, and our team will confirm and process it."],
     ["Can I download my ticket?", "Yes — a printable ticket and receipt are available on the confirmation page and tracking page."],
-    ["How do I contact Nyota?", `Call or WhatsApp ${PHONE_DISPLAY}.`],
+    ["How do I contact you?", phone ? `Call or WhatsApp ${phone}.` : "Use the Contact page to send us a message."],
     ["How do I know when my laundry is ready?", "Track your request online — status updates to Ready for Collection when it's done."],
   ];
   return (
@@ -261,5 +262,5 @@ export function PrivacyPage() {
   return <LegalPage slug="privacy" fallbackTitle="Privacy Policy" fallbackContent="We collect only the information needed to process your laundry request — your name, phone number, and service details. This information is used solely to fulfill your request and is not shared with third parties." />;
 }
 export function TermsPage() {
-  return <LegalPage slug="terms" fallbackTitle="Terms & Conditions" fallbackContent="By submitting a laundry request, you agree to provide accurate contact details and to collect or receive your items within a reasonable time of completion. Nyota Dry Cleaners handles all garments with care but recommends disclosing any special fabric requirements at booking." />;
+  return <LegalPage slug="terms" fallbackTitle="Terms & Conditions" fallbackContent={`By submitting a laundry request, you agree to provide accurate contact details and to collect or receive your items within a reasonable time of completion. ${BRAND} handles all garments with care but recommends disclosing any special fabric requirements at booking.`} />;
 }

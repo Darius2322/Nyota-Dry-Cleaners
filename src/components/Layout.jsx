@@ -6,14 +6,14 @@ import {
   CalendarPlus, Search, ClipboardCheck, Image as ImageIcon, Info, Star,
   Facebook, Instagram, Mail, Share2,
 } from "lucide-react";
-import { C, PHONE_DISPLAY, PHONE_INTL, WA_BASE } from "../lib/constants";
+import { C, BRAND } from "../lib/constants";
 import { useBusinessSettings, formatHoursLine } from "../lib/useBusinessSettings";
 import { SOCIAL_ICON_COMPONENTS } from "./SocialIcons";
 import { Button } from "./UI";
 import { SearchOverlay } from "./SearchOverlay";
 
 export function Logo({ height = 40 }) {
-  return <img src="/logo-lockup.png" alt="Nyota Dry Cleaners & Laundry" style={{ height, width: "auto", display: "block" }} />;
+  return <img src="/logo-lockup.png" alt={`${BRAND} & Laundry`} style={{ height, width: "auto", display: "block" }} />;
 }
 
 const NAV_LINKS = [
@@ -47,6 +47,7 @@ function useBodyScrollLock(locked) {
 }
 
 export function NavBar() {
+  const { waHref } = useBusinessSettings();
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const loc = useLocation();
@@ -79,7 +80,7 @@ export function NavBar() {
   }
 
   async function shareThisSite() {
-    const shareData = { title: "Nyota Dry Cleaners & Laundry", text: "Fresh, clean, perfect laundry in Kisii — check out Nyota Dry Cleaners.", url: window.location.origin };
+    const shareData = { title: `${BRAND} & Laundry`, text: `Fresh, clean, perfect laundry in Kisii — check out ${BRAND}.`, url: window.location.origin };
     if (navigator.share) {
       try { await navigator.share(shareData); } catch { /* user cancelled the native share sheet — not an error */ }
       return;
@@ -88,9 +89,9 @@ export function NavBar() {
     // copying the link so the person can paste it wherever they like.
     try {
       await navigator.clipboard.writeText(shareData.url);
-      alert("Link copied — paste it anywhere to share Nyota Dry Cleaners.");
+      alert("Link copied — paste it anywhere to share our site.");
     } catch {
-      window.open(`${WA_BASE.split("?")[0]}?text=${encodeURIComponent(`${shareData.text} ${shareData.url}`)}`, "_blank");
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${shareData.text} ${shareData.url}`)}`, "_blank");
     }
   }
 
@@ -121,7 +122,7 @@ export function NavBar() {
             >
               <Search size={18} color={C.royal} />
             </button>
-            <Button variant="whatsapp" onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent("Hello Nyota Dry Cleaners, I would like to ask about laundry services.")}`, "_blank")}><MessageCircle size={16} /> WhatsApp</Button>
+            {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, I would like to ask about laundry services.`), "_blank")}><MessageCircle size={16} /> WhatsApp</Button>}
             <Button variant="primary" onClick={() => nav("/booking")}>Book Now</Button>
           </div>
 
@@ -223,7 +224,7 @@ export function NavBar() {
               >
                 <Share2 size={16} /> Share This Site
               </button>
-              <Button variant="whatsapp" full onClick={() => window.open(`${WA_BASE}?text=${encodeURIComponent("Hello Nyota Dry Cleaners, I would like to ask about laundry services.")}`, "_blank")}><MessageCircle size={16} /> WhatsApp</Button>
+              {waHref() && <Button variant="whatsapp" full onClick={() => window.open(waHref(`Hello ${BRAND}, I would like to ask about laundry services.`), "_blank")}><MessageCircle size={16} /> WhatsApp</Button>}
               <Button variant="primary" full onClick={() => { setOpen(false); nav("/booking"); }}>Book Now</Button>
             </div>
           </div>
@@ -250,7 +251,7 @@ export function Footer() {
   // NOTE: no Admin/Worker/Staff link here on purpose — those portals are
   // reached only via their direct URLs (/admin, /worker/login), never from
   // public navigation, per the spec.
-  const { settings, socials, waBase } = useBusinessSettings();
+  const { settings, socials, phone, telHref } = useBusinessSettings();
   const [showCredit, setShowCredit] = useState(false);
   const hours = settings.business_hours;
 
@@ -284,7 +285,7 @@ export function Footer() {
         </div>
         <div>
           <div style={{ fontWeight: 700, color: "#fff", marginBottom: 12, fontSize: 14 }}>Contact</div>
-          <a href={`tel:${PHONE_INTL}`} style={{ fontSize: 13.5, marginBottom: 9, color: "#AEBBDC", display: "flex", gap: 8, textDecoration: "none" }}><Phone size={15} /> {settings.phone || PHONE_DISPLAY}</a>
+          {telHref && <a href={telHref} style={{ fontSize: 13.5, marginBottom: 9, color: "#AEBBDC", display: "flex", gap: 8, textDecoration: "none" }}><Phone size={15} /> {phone}</a>}
           {settings.email && <a href={`mailto:${settings.email}`} style={{ fontSize: 13.5, marginBottom: 9, color: "#AEBBDC", display: "flex", gap: 8, textDecoration: "none" }}><Mail size={15} /> {settings.email}</a>}
           <div style={{ fontSize: 13.5, marginBottom: 9, color: "#AEBBDC", display: "flex", gap: 8 }}><MapPin size={15} /> {settings.address}</div>
           {hours && (
@@ -305,7 +306,7 @@ export function Footer() {
         </div>
       </div>
       <div style={{ textAlign: "center", marginTop: 32, fontSize: 12, color: "#6C7CA6" }}>
-        © {new Date().getFullYear()} {settings.business_name || "Nyota Dry Cleaners & Laundry"}. We care for every step.
+        © {new Date().getFullYear()} {settings.business_name || `${BRAND} & Laundry`}. We care for every step.
         {" · "}
         <button onClick={() => setShowCredit(true)} style={{ background: "none", border: "none", color: "#6C7CA6", fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>Built by Darius</button>
       </div>
@@ -328,7 +329,9 @@ export function Footer() {
 }
 
 export function WhatsAppFloat({ message }) {
-  const href = `${WA_BASE}?text=${encodeURIComponent(message || "Hello Nyota Dry Cleaners, I would like to ask about laundry services.")}`;
+  const { waHref } = useBusinessSettings();
+  const href = waHref(message || `Hello ${BRAND}, I would like to ask about laundry services.`);
+  if (!href) return null;
   return (
     <a href={href} target="_blank" rel="noreferrer" style={{
       position: "fixed", bottom: 22, right: 22, zIndex: 60, width: 58, height: 58, borderRadius: "50%",

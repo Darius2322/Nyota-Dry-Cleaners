@@ -1,12 +1,14 @@
+import { useBusinessSettings } from "../lib/useBusinessSettings";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import { Droplets, Wind, Layers, Truck, MessageCircle, ArrowRight, ClipboardList, Search, Check, ChevronRight, Sparkles } from "lucide-react";
-import { C, WA_BASE } from "../lib/constants";
+import { C } from "../lib/constants";
 import { Button, Section, Eyebrow, H2 } from "../components/UI";
 import { HeroSlideshow } from "../components/HeroSlideshow";
 import { SERVICES } from "./Services";
 
 export default function Home() {
+  const { waHref } = useBusinessSettings();
   const nav = useNavigate();
   const startBooking = (id) => nav(id ? `/booking?service=${id}` : "/booking");
 
@@ -27,7 +29,7 @@ export default function Home() {
             </div>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <Button variant="primary" onClick={() => startBooking()}>Book a Laundry Service <ArrowRight size={16} /></Button>
-              <Button variant="whatsapp" onClick={() => window.open(WA_BASE, "_blank")}><MessageCircle size={16} /> WhatsApp Us</Button>
+              {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(), "_blank")}><MessageCircle size={16} /> WhatsApp Us</Button>}
             </div>
           </div>
         </div>
@@ -78,7 +80,7 @@ export default function Home() {
       </Section>
 
       <Section bg={C.paleBlue}>
-        <Eyebrow>Why Nyota</Eyebrow>
+        <Eyebrow>Why King's</Eyebrow>
         <H2>Care you can see in every load</H2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 16, marginTop: 20 }}>
           {[["Deep Cleaning", "Removes dirt, stains & odors"], ["Safe on All Fabrics", "Gentle care for every fabric"], ["Quick Turnaround", "Fast service, always on time"], ["Quality You Can See", "Spotless results every time"]].map(([t, d], i) => (
