@@ -9,7 +9,7 @@ export function AuthShell({ icon: Icon, title, subtitle, children }) {
       <span className="auth-orb auth-orb-a" />
       <span className="auth-orb auth-orb-b" />
       <div className="auth-glass nyota-fade-in">
-        <div className="auth-logo"><img src="/logo-lockup.png" alt={BRAND} /></div>
+        <img className="auth-logo" src="/logo-light.svg" alt={BRAND} />
         <div className="auth-icon"><Icon size={26} color="#FFD83D" /></div>
         <h1>{title}</h1>
         <p>{subtitle}</p>
@@ -25,8 +25,7 @@ export function AuthShell({ icon: Icon, title, subtitle, children }) {
           background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.35);
           -webkit-backdrop-filter: blur(20px) saturate(150%); backdrop-filter: blur(20px) saturate(150%);
           box-shadow: 0 24px 60px rgba(4,12,40,0.45), inset 0 1px 0 rgba(255,255,255,0.35); }
-        .auth-logo { display: inline-block; background: rgba(255,255,255,0.94); border-radius: 14px; padding: 8px 14px; margin-bottom: 18px; }
-        .auth-logo img { height: 52px; display: block; }
+        .auth-logo { display: block; width: 250px; max-width: 100%; margin: 0 auto 20px; }
         .auth-icon { width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: rgba(9,20,56,0.45); border: 1px solid rgba(255,255,255,0.25); }
         .auth-glass h1 { font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 28px; margin: 0 0 6px; }
         .auth-glass p { font-size: 13.5px; line-height: 1.5; margin: 0 0 20px; color: #E3EAFF; }

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
   Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X, Bell,
-  Sparkles, Inbox, FileText, Copy,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
@@ -171,7 +171,7 @@ export default function AdminDashboard() {
         <div role="presentation" onMouseDown={(e) => { if (drawerRef.current && !drawerRef.current.contains(e.target)) setDrawerOpen(false); }} style={{ position: "fixed", inset: 0, background: "rgba(16,42,114,0.35)", zIndex: 100 }}>
           <div ref={drawerRef} role="dialog" aria-modal="true" aria-label="Admin menu" style={{ position: "absolute", top: 0, left: 0, height: "100%", width: "min(84vw,300px)", background: "#fff", boxShadow: "8px 0 30px rgba(16,42,114,0.2)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid #EDF1F8", background: `linear-gradient(135deg, ${C.navy}, ${C.royal})` }}>
-              <div style={{ background: "#fff", borderRadius: 8, padding: "4px 8px" }}><Logo height={24} /></div>
+              <Logo light height={34} />
               <button onClick={() => setDrawerOpen(false)} aria-label="Close menu" style={{ background: "rgba(255,255,255,0.15)", border: "none", width: 30, height: 30, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
                 <X size={16} color="#fff" />
               </button>
@@ -1238,11 +1238,20 @@ const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const DAY_LABELS = { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" };
 const SOCIAL_PLATFORMS = ["facebook", "instagram", "tiktok", "whatsapp"];
 
+const SETTINGS_SECTIONS = [
+  { key: "business", label: "Business", icon: Building2, anim: "sp-pop", intro: "Your name, tagline and location.",
+    fields: [["business_name", "Business name"], ["tagline", "Tagline"], ["address", "Address"], ["maps_url", "Google Maps URL"]] },
+  { key: "contact", label: "Contact", icon: Phone, anim: "sp-ring", intro: "Used by every call, WhatsApp and email button on the site.",
+    fields: [["phone", "Phone"], ["whatsapp_number", "WhatsApp number (07.. or 2547..)"], ["email", "Email"]] },
+  { key: "hours", label: "Hours", icon: Clock, anim: "sp-turn", intro: "When customers can reach you." },
+  { key: "social", label: "Social", icon: Share2, anim: "sp-pulse", intro: "Leave a box blank to hide that icon on the site." },
+];
+
 function SettingsTab() {
   const [settings, setSettings] = useState(null);
   const [socials, setSocials] = useState({}); // platform -> { url, is_active }
-  const [saving, setSaving] = useState(false);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [section, setSection] = useState("business");
+  const [status, setStatus] = useState({}); // section -> "saving" | "saved" | error text
 
   useEffect(() => {
     (async () => {
@@ -1260,73 +1269,119 @@ function SettingsTab() {
     setSettings((s) => ({ ...s, business_hours: { ...s.business_hours, [day]: { ...s.business_hours[day], [field]: value } } }));
   }
 
-  async function save() {
-    setSaving(true);
-    await supabase.from("business_settings").update({
-      business_name: settings.business_name, tagline: settings.tagline, phone: settings.phone,
-      whatsapp_number: settings.whatsapp_number, address: settings.address, maps_url: settings.maps_url,
-      email: settings.email, business_hours: settings.business_hours,
-    }).eq("id", 1);
+  const current = SETTINGS_SECTIONS.find((x) => x.key === section);
+  const state = status[section];
 
-    // Upsert each configured social link; platforms left blank are simply
-    // not written (the public page hides any icon with no row/URL).
+  async function saveSocials() {
     for (const platform of SOCIAL_PLATFORMS) {
-      const entry = socials[platform];
-      if (entry && entry.url && entry.url.trim()) {
-        await supabase.from("social_links").upsert({ platform, url: entry.url.trim(), is_active: entry.is_active !== false });
-      }
+      const url = socials[platform]?.url?.trim();
+      const { error } = url
+        ? await supabase.from("social_links").upsert({ platform, url, is_active: socials[platform].is_active !== false })
+        : await supabase.from("social_links").delete().eq("platform", platform);
+      if (error) return error;
     }
-    setSaving(false);
-    setSavedFlash(true);
-    setTimeout(() => setSavedFlash(false), 2000);
+    return null;
   }
 
+  // Each submenu saves only its own fields.
+  async function save() {
+    const key = section;
+    setStatus((s) => ({ ...s, [key]: "saving" }));
+    let error;
+    if (key === "social") {
+      error = await saveSocials();
+    } else {
+      const names = key === "hours" ? ["business_hours"] : current.fields.map(([k]) => k);
+      ({ error } = await supabase.from("business_settings").update(Object.fromEntries(names.map((k) => [k, settings[k]]))).eq("id", 1));
+    }
+    setStatus((s) => ({ ...s, [key]: error ? error.message : "saved" }));
+    if (!error) setTimeout(() => setStatus((s) => ({ ...s, [key]: s[key] === "saved" ? null : s[key] })), 2200);
+  }
+
+  const Icon = current.icon;
   return (
     <Section>
       <H2>Business Profile</H2>
       <div style={{ maxWidth: 480 }}>
-        {[["business_name", "Business name"], ["tagline", "Tagline"], ["phone", "Phone"], ["whatsapp_number", "WhatsApp number (07.. or 2547..)"], ["address", "Address"], ["maps_url", "Google Maps URL"], ["email", "Email"]].map(([k, label]) => (
-          <Field label={label} key={k}>
-            <TextInput value={settings[k] || ""} onChange={(e) => setSettings((s) => ({ ...s, [k]: e.target.value }))} />
-          </Field>
-        ))}
+        <div className="sp-tabs" role="tablist">
+          {SETTINGS_SECTIONS.map(({ key, label, icon: TabIcon }) => (
+            <button key={key} type="button" role="tab" aria-selected={section === key} className="sp-tab" onClick={() => setSection(key)}>
+              <TabIcon size={18} />{label}
+            </button>
+          ))}
+        </div>
 
-        <div style={{ fontWeight: 700, color: C.navy, margin: "22px 0 10px", fontSize: 14.5 }}>Operating Hours</div>
-        {DAY_KEYS.map((d) => {
-          const day = settings.business_hours[d] || {};
-          return (
-            <div key={d} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-              <div style={{ width: 90, fontSize: 13, fontWeight: 600, color: C.navy }}>{DAY_LABELS[d]}</div>
-              <button
-                onClick={() => setHour(d, "closed", !day.closed)}
-                style={{ fontSize: 11.5, fontWeight: 700, padding: "5px 10px", borderRadius: 999, border: "none", cursor: "pointer", background: day.closed ? "#FCE8E8" : "#E4F9EC", color: day.closed ? "#B23131" : "#0C7A3D" }}
-              >
-                {day.closed ? "Closed" : "Open"}
-              </button>
-              {!day.closed && (
-                <>
-                  <TextInput type="time" value={day.open || "08:00"} onChange={(e) => setHour(d, "open", e.target.value)} style={{ width: 110 }} />
-                  <span style={{ fontSize: 12, color: "#8792A8" }}>to</span>
-                  <TextInput type="time" value={day.close || "18:00"} onChange={(e) => setHour(d, "close", e.target.value)} style={{ width: 110 }} />
-                </>
-              )}
-            </div>
-          );
-        })}
+        <div key={section} className="sp-panel">
+          <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+            <div className="sp-badge"><span className={current.anim}><Icon size={22} color="#fff" /></span></div>
+            <div style={{ fontSize: 13, color: "#6B7695" }}>{current.intro}</div>
+          </div>
 
-        <div style={{ fontWeight: 700, color: C.navy, margin: "22px 0 10px", fontSize: 14.5 }}>Social Media</div>
-        {SOCIAL_PLATFORMS.map((platform) => (
-          <Field label={platform[0].toUpperCase() + platform.slice(1)} key={platform} hint="Leave blank to hide this icon on the site">
-            <TextInput
-              value={socials[platform]?.url || ""}
-              onChange={(e) => setSocials((s) => ({ ...s, [platform]: { ...s[platform], url: e.target.value, is_active: true } }))}
-              placeholder="https://..."
-            />
-          </Field>
-        ))}
+          {current.fields?.map(([k, label]) => (
+            <Field label={label} key={k}>
+              <TextInput value={settings[k] || ""} onChange={(e) => setSettings((s) => ({ ...s, [k]: e.target.value }))} />
+            </Field>
+          ))}
 
-        <Button variant="primary" disabled={saving} onClick={save}>{saving ? "Saving…" : savedFlash ? "✓ Saved" : "Save Changes"}</Button>
+          {section === "hours" && DAY_KEYS.map((d) => {
+            const day = settings.business_hours[d] || {};
+            return (
+              <div key={d} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <div style={{ width: 90, fontSize: 13, fontWeight: 600, color: C.navy }}>{DAY_LABELS[d]}</div>
+                <button
+                  type="button"
+                  onClick={() => setHour(d, "closed", !day.closed)}
+                  style={{ fontSize: 11.5, fontWeight: 700, padding: "5px 10px", borderRadius: 999, border: "none", cursor: "pointer", background: day.closed ? "#FCE8E8" : "#E4F9EC", color: day.closed ? "#B23131" : "#0C7A3D" }}
+                >
+                  {day.closed ? "Closed" : "Open"}
+                </button>
+                {!day.closed && (
+                  <>
+                    <TextInput type="time" value={day.open || "08:00"} onChange={(e) => setHour(d, "open", e.target.value)} style={{ width: 110 }} />
+                    <span style={{ fontSize: 12, color: "#8792A8" }}>to</span>
+                    <TextInput type="time" value={day.close || "18:00"} onChange={(e) => setHour(d, "close", e.target.value)} style={{ width: 110 }} />
+                  </>
+                )}
+              </div>
+            );
+          })}
+
+          {section === "social" && SOCIAL_PLATFORMS.map((platform) => (
+            <Field label={platform[0].toUpperCase() + platform.slice(1)} key={platform}>
+              <TextInput
+                value={socials[platform]?.url || ""}
+                onChange={(e) => setSocials((s) => ({ ...s, [platform]: { ...s[platform], url: e.target.value, is_active: true } }))}
+                placeholder="https://..."
+              />
+            </Field>
+          ))}
+
+          {state && state !== "saving" && state !== "saved" && <div style={{ color: "#B23131", fontSize: 13, marginBottom: 10 }}>Not saved: {state}</div>}
+          <Button variant="primary" full disabled={state === "saving"} onClick={save} style={state === "saved" ? { background: "#0C7A3D" } : undefined}>
+            {state === "saving" ? <><Loader2 size={16} className="spin" /> Saving…</>
+              : state === "saved" ? <span className="sp-done"><Check size={16} /> {current.label} saved</span>
+              : <><Icon size={16} /> Save {current.label}</>}
+          </Button>
+        </div>
       </div>
+      <style>{`
+        .sp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #EEF2F7; padding: 4px; border-radius: 14px; margin-bottom: 18px; }
+        .sp-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border: none; border-radius: 11px; background: transparent; color: #6B7695; font: 700 12px 'Inter', sans-serif; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
+        .sp-tab[aria-selected="true"] { background: #fff; color: #0638B8; box-shadow: 0 3px 10px rgba(16,42,114,0.12); }
+        .sp-panel { animation: sp-in .3s ease both; }
+        .sp-badge { flex-shrink: 0; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #075FE5, #102A72); }
+        .sp-badge span, .sp-done { display: inline-flex; align-items: center; gap: 8px; }
+        .sp-pop { animation: sp-pop .6s ease; }
+        .sp-ring { animation: sp-ring .9s ease; }
+        .sp-turn { animation: sp-turn .9s ease; }
+        .sp-pulse { animation: sp-pulse .7s ease 2; }
+        .sp-done { animation: sp-pop .4s ease; }
+        @keyframes sp-in { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+        @keyframes sp-pop { 0% { transform: scale(.4); } 70% { transform: scale(1.18); } 100% { transform: scale(1); } }
+        @keyframes sp-ring { 0%, 100% { transform: rotate(0); } 15%, 45%, 75% { transform: rotate(18deg); } 30%, 60% { transform: rotate(-18deg); } }
+        @keyframes sp-turn { from { transform: rotate(-360deg); } to { transform: rotate(0); } }
+        @keyframes sp-pulse { 50% { transform: scale(1.25); } }
+      `}</style>
     </Section>
   );
 }

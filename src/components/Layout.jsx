@@ -12,8 +12,10 @@ import { SOCIAL_ICON_COMPONENTS } from "./SocialIcons";
 import { Button } from "./UI";
 import { SearchOverlay } from "./SearchOverlay";
 
-export function Logo({ height = 40 }) {
-  return <img src="/logo-lockup.png" alt={`${BRAND} & Laundry`} style={{ height, width: "auto", display: "block" }} />;
+// Vector logo with a transparent background: sharp at any size and sits
+// directly on the page. Use light on dark backgrounds.
+export function Logo({ height = 40, light = false }) {
+  return <img src={light ? "/logo-light.svg" : "/logo.svg"} alt={`${BRAND} & Laundry`} width={Math.round(height * 950 / 340)} height={height} style={{ display: "block" }} />;
 }
 
 const NAV_LINKS = [
@@ -102,7 +104,7 @@ export function NavBar() {
   return (
     <header style={{ position: "sticky", top: 0, zIndex: 50, background: "rgba(255,255,255,0.96)", backdropFilter: "blur(6px)", borderBottom: "1px solid #EDF1F8" }}>
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "8px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Link to="/" style={{ flexShrink: 0 }}><Logo height={36} /></Link>
+        <Link to="/" style={{ flexShrink: 0 }}><Logo height={40} /></Link>
         <nav className="desktop-nav" style={{ display: "none" }}>
           {desktopLinks.map(([path, label]) => (
             <Link key={path} to={path} style={{
@@ -199,7 +201,7 @@ export function NavBar() {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 18px", borderBottom: "1px solid #EDF1F8", background: `linear-gradient(135deg, ${C.navy}, ${C.royal})` }}>
-              <div style={{ background: "#fff", borderRadius: 8, padding: "4px 8px", display: "inline-block" }}><Logo height={26} /></div>
+              <Logo light height={38} />
               <button ref={closeBtnRef} onClick={() => setOpen(false)} aria-label="Close menu" style={{ background: "rgba(255,255,255,0.15)", border: "none", cursor: "pointer", width: 32, height: 32, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <X size={18} color="#fff" />
               </button>
@@ -252,7 +254,6 @@ export function Footer() {
   // reached only via their direct URLs (/admin, /worker/login), never from
   // public navigation, per the spec.
   const { settings, socials, phone, telHref } = useBusinessSettings();
-  const [showCredit, setShowCredit] = useState(false);
   const hours = settings.business_hours;
 
   const SOCIAL_ICONS = SOCIAL_ICON_COMPONENTS;
@@ -261,7 +262,7 @@ export function Footer() {
     <footer style={{ background: C.navy, color: "#D8E1F5", padding: "44px 20px 26px" }}>
       <div style={{ maxWidth: 1080, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 28 }}>
         <div>
-          <div style={{ marginBottom: 10, background: "#fff", display: "inline-block", padding: "6px 10px", borderRadius: 8 }}><Logo height={34} /></div>
+          <div style={{ marginBottom: 12 }}><Logo light height={52} /></div>
           <p style={{ fontSize: 13.5, lineHeight: 1.6, color: "#AEBBDC", maxWidth: 260 }}>{settings.tagline ? `${settings.tagline} — right here in ${settings.address}.` : `Fresh, clean and neatly prepared laundry — right here in ${settings.address}.`}</p>
           {socials.length > 0 && (
             <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
@@ -308,22 +309,9 @@ export function Footer() {
       <div style={{ textAlign: "center", marginTop: 32, fontSize: 12, color: "#6C7CA6" }}>
         © {new Date().getFullYear()} {settings.business_name || `${BRAND} & Laundry`}. We care for every step.
         {" · "}
-        <button onClick={() => setShowCredit(true)} style={{ background: "none", border: "none", color: "#6C7CA6", fontSize: 12, cursor: "pointer", textDecoration: "underline", padding: 0 }}>Built by Darius</button>
+        Built by <a href="https://dmnsolutions.co.ke" target="_blank" rel="noopener" style={{ color: "#AEBBDC", textDecoration: "underline" }}>dmnsolutions.co.ke</a>
       </div>
 
-      {showCredit && (
-        <div role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setShowCredit(false)} style={{ position: "fixed", inset: 0, background: "rgba(16,42,114,0.4)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-          <div role="dialog" aria-modal="true" style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 320, padding: 22, textAlign: "center" }}>
-            <div style={{ fontWeight: 800, fontSize: 16, color: C.navy, marginBottom: 4 }}>Darius</div>
-            <div style={{ fontSize: 13, color: "#6B7695", marginBottom: 18 }}>Built this site</div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <Button variant="primary" full onClick={() => window.open("tel:0110554040")}><Phone size={15} /> Call — 0110554040</Button>
-              <Button variant="secondary" full onClick={() => window.open("mailto:dariusmomanyi678@gmail.com")}><Mail size={15} /> Email</Button>
-              <button onClick={() => setShowCredit(false)} style={{ marginTop: 6, background: "none", border: "none", color: "#8792A8", fontSize: 13, cursor: "pointer" }}>Close</button>
-            </div>
-          </div>
-        </div>
-      )}
     </footer>
   );
 }

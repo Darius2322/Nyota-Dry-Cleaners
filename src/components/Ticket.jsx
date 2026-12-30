@@ -15,7 +15,7 @@ export function TicketCard({ req, kind = "ticket" }) {
   return (
     <div className="printable-ticket" style={{ background: "#fff", border: `2px solid ${C.royal}`, borderRadius: 16, padding: 26, maxWidth: 440, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-        <img src="/logo-lockup.png" alt={BRAND} style={{ height: 30 }} />
+        <img src="/logo.svg" alt={BRAND} style={{ height: 40 }} />
         <div style={{ fontSize: 11, fontWeight: 700, color: C.bright, textTransform: "uppercase", letterSpacing: 1 }}>
           {kind === "receipt" ? "Service Receipt" : "Service Ticket"}
         </div>

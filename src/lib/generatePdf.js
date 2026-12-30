@@ -37,7 +37,7 @@ export async function downloadTicketPdf(req, kind = "ticket") {
   let y = 56;
 
   if (logoDataUrl) {
-    try { doc.addImage(logoDataUrl, "PNG", marginX, y, 110, 48); } catch { /* corrupted/unsupported image — skip, header text still prints */ }
+    try { doc.addImage(logoDataUrl, "PNG", marginX, y, 134, 48); } catch { /* corrupted/unsupported image — skip, header text still prints */ }
   }
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);

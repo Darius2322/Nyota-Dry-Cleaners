@@ -44,13 +44,14 @@ export default function TrackPage() {
   }
 
   // Normalizes whatever the customer typed/pasted (lowercase, missing
-  // hyphens, stray spaces) into the standard NYT-YYYY-NNNNNN shape before
+  // hyphens, stray spaces) into the standard KDC-YYYY-NNNNNN shape before
   // it's ever sent to the server — QR-scanned numbers already arrive
   // correctly formatted, this is for manual entry.
   function normalizeRequestNumber(raw) {
     const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const m = cleaned.match(/^(NYT)(\d{4})(\d+)$/);
-    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    // Tickets issued before the rename started with NYT; they are now KDC.
+    const m = cleaned.match(/^(?:KDC|NYT)(\d{4})(\d+)$/);
+    if (m) return `KDC-${m[1]}-${m[2]}`;
     return raw.trim().toUpperCase();
   }
 
@@ -89,7 +90,7 @@ export default function TrackPage() {
           <p style={{ color: "#6B7695", fontSize: 14 }}>Enter your request number and the phone number used when booking.</p>
         </div>
         <div className="no-print">
-          <Field label="Request number" required><TextInput value={reqNo} onChange={(e) => setReqNo(e.target.value)} placeholder="NYT-2026-004821" /></Field>
+          <Field label="Request number" required><TextInput value={reqNo} onChange={(e) => setReqNo(e.target.value)} placeholder="KDC-2026-004821" /></Field>
           <Field label="Phone number" required><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" /></Field>
           <Button variant="primary" full disabled={loading} onClick={check}>
             {loading ? <><Loader2 size={16} className="spin" /> Checking…</> : <><Search size={16} /> Track Request</>}
