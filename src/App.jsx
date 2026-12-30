@@ -58,7 +58,7 @@ function PageTransition({ children }) {
 
 function Shell() {
   const loc = useLocation();
-  const isStaff = loc.pathname.startsWith("/admin") || loc.pathname.startsWith("/worker");
+  const isStaff = loc.pathname.startsWith("/admin") || loc.pathname.startsWith("/worker") || loc.pathname === "/staff";
 
   const routes = (
     <PageTransition>
@@ -81,6 +81,7 @@ function Shell() {
         <Route path="/admin" element={<AdminLogin />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/worker/login" element={<WorkerLogin />} />
+        <Route path="/staff" element={<WorkerLogin />} />
         <Route path="/worker/dashboard" element={<WorkerDashboard />} />
       </Routes>
     </PageTransition>
