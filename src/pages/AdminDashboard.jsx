@@ -1,14 +1,15 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
   Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X, Bell,
-  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
 import { C, STATUS_FLOW, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
-import { Button, Section, H2, Badge, Select, TextInput, TextArea, Spinner, EmptyState, Field } from "../components/UI";
+import { Button, Section, H2, Badge, Select, TextInput, TextArea, Spinner, EmptyState, Field, Avatar } from "../components/UI";
+import { RequestDetail } from "../components/RequestDetail";
 import { Logo } from "../components/Layout";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
 
@@ -50,6 +51,10 @@ export default function AdminDashboard() {
   const nav = useNavigate();
   const { loading, session, profile } = useStaffSession();
   const [tab, setTab] = useState("dashboard");
+  const [params, setParams] = useSearchParams();
+  const openRequestId = params.get("request");
+  const [requestFilter, setRequestFilter] = useState("all");
+  const [pickupSubTab, setPickupSubTab] = useState("pickup");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
@@ -97,8 +102,11 @@ export default function AdminDashboard() {
 
   if (loading || !profile) return <Spinner label="Checking your access…" />;
 
+  const openRequest = (id) => setParams({ request: id });
+  const goTo = (key) => { setTab(key); if (openRequestId) setParams({}); };
+
   const navItems = (closeAfter) => NAV.map(([key, label, Icon]) => (
-    <button key={key} onClick={() => { setTab(key); if (closeAfter) setDrawerOpen(false); }} style={{
+    <button key={key} onClick={() => { goTo(key); if (key === "requests") setRequestFilter("all"); if (closeAfter) setDrawerOpen(false); }} style={{
       display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8,
       background: tab === key ? C.paleBlue : "none", border: "none", cursor: "pointer", textAlign: "left",
       color: tab === key ? C.royal : C.navy, fontWeight: 600, fontSize: 13.5, marginBottom: 2, position: "relative",
@@ -151,9 +159,11 @@ export default function AdminDashboard() {
           </div>
         </aside>
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-          {tab === "dashboard" && <DashboardTab profile={profile} />}
-          {tab === "requests" && <RequestsTab profile={profile} />}
-          {tab === "pickups" && <PickupsTab profile={profile} />}
+          {openRequestId && <RequestDetail key={openRequestId} id={openRequestId} profile={profile} onBack={() => (window.history.state?.idx > 0 ? nav(-1) : setParams({}))} />}
+          {!openRequestId && <>
+          {tab === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
+          {tab === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
+          {tab === "pickups" && <PickupsTab profile={profile} onOpen={openRequest} subTab={pickupSubTab} setSubTab={setPickupSubTab} />}
           {tab === "workers" && <WorkersTab profile={profile} />}
           {tab === "services" && <ServicesTab />}
           {tab === "gallery" && <GalleryTab profile={profile} />}
@@ -162,6 +172,7 @@ export default function AdminDashboard() {
           {tab === "settings" && <SettingsTab profile={profile} />}
           {tab === "legal" && <LegalPagesTab />}
           {tab === "activity" && <ActivityTab profile={profile} />}
+          </>}
         </div>
       </div>
 
@@ -198,7 +209,7 @@ export default function AdminDashboard() {
 }
 
 /* ---------------- DASHBOARD ---------------- */
-function DashboardTab() {
+function DashboardTab({ onOpen, onStatus, onPickups }) {
   const [counts, setCounts] = useState(null);
   const [recent, setRecent] = useState([]);
   const [urgent, setUrgent] = useState([]);
@@ -242,53 +253,65 @@ function DashboardTab() {
           <div style={{ fontWeight: 800, color: "#B23131", fontSize: 14, marginBottom: 10 }}>🔴 {urgent.length} Pickup{urgent.length > 1 ? "s" : ""} Requested Now</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {urgent.map((r) => (
-              <div key={r.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "#7A1F1F" }}>
+              <button key={r.id} onClick={() => onOpen(r.id)} style={{ ...rowButton, border: "1px solid #F0B4B4", padding: 10, fontSize: 13, color: "#7A1F1F" }}>
                 <span><b>{r.public_request_number}</b> · {r.customer_name} — {r.pickup_area || "—"}</span>
-                <span>{fmtDateTime(r.created_at)}</span>
-              </div>
+                <span style={{ display: "flex", alignItems: "center", gap: 4 }}>{fmtDateTime(r.created_at)} <ChevronRight size={15} /></span>
+              </button>
             ))}
           </div>
+          <Button variant="danger" full onClick={onPickups} style={{ marginTop: 10, background: "#B23131", color: "#fff" }}><Truck size={15} /> Open Pickup & Delivery</Button>
         </div>
       )}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(120px,1fr))", gap: 10, marginBottom: 26 }}>
         {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => (
-          <div key={s.key} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 14, textAlign: "center" }}>
+          <button key={s.key} onClick={() => onStatus(s.key)} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 14, textAlign: "center", cursor: "pointer", boxShadow: "0 3px 10px rgba(16,42,114,0.06)" }}>
             <div style={{ fontSize: 22, fontWeight: 800, color: C.navy }}>{counts[s.key] || 0}</div>
             <div style={{ fontSize: 11, fontWeight: 600, color: "#8792A8" }}>{s.label}</div>
-          </div>
+          </button>
         ))}
       </div>
       <div style={{ fontWeight: 700, color: C.navy, marginBottom: 10 }}>Recent Requests</div>
       {recent.length === 0 ? <EmptyState title="No requests yet" /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {recent.map((r) => (
-            <div key={r.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 10, padding: 12, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ fontSize: 13, fontWeight: 600, color: C.navy }}>{r.public_request_number} · {r.customer_name}</div>
-              <Badge status={r.status} />
-            </div>
-          ))}
+          {recent.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} />)}
         </div>
       )}
     </Section>
   );
 }
 
+const rowButton = { display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 14, cursor: "pointer", textAlign: "left" };
+
+function RequestRow({ r, onOpen, subtitle }) {
+  const urgent = r.pickup_now && !["completed", "cancelled"].includes(r.status);
+  return (
+    <button onClick={() => onOpen(r.id)} style={{ ...rowButton, flexWrap: "nowrap", border: urgent ? "1.5px solid #B23131" : rowButton.border }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+        <Avatar name={r.customer_name} size={40} />
+        <span style={{ minWidth: 0 }}>
+          <span style={{ display: "block", fontWeight: 700, fontSize: 14, color: C.navy }}>{r.customer_name}</span>
+          <span style={{ display: "block", fontSize: 12, color: "#8792A8" }}>{r.public_request_number}{subtitle ? ` · ${subtitle}` : ""}</span>
+          {urgent && <span style={{ fontSize: 11, fontWeight: 800, color: "#B23131" }}>🔴 PICKUP NOW</span>}
+        </span>
+      </span>
+      <span style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+        <Badge status={r.status} />
+        <ChevronRight size={17} color="#8792A8" />
+      </span>
+    </button>
+  );
+}
+
 /* ---------------- REQUESTS ---------------- */
-function RequestsTab({ profile }) {
+function RequestsTab({ filter, setFilter, onOpen }) {
   const [requests, setRequests] = useState([]);
-  const [items, setItems] = useState({});
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
-  const [openId, setOpenId] = useState(null);
-  const [workers, setWorkers] = useState([]);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("service_requests").select("*, services(name)").order("created_at", { ascending: false });
     setRequests(data || []);
     setLoading(false);
-    const { data: w } = await supabase.from("profiles").select("id,full_name").eq("role", "worker").eq("is_active", true);
-    setWorkers(w || []);
   }, []);
 
   useEffect(() => {
@@ -296,34 +319,6 @@ function RequestsTab({ profile }) {
     const channel = supabase.channel("admin-requests-list").on("postgres_changes", { event: "*", schema: "public", table: "service_requests" }, load).subscribe();
     return () => supabase.removeChannel(channel);
   }, [load]);
-
-  async function loadItems(requestId) {
-    if (items[requestId]) return;
-    const { data } = await supabase.from("request_items").select("*").eq("request_id", requestId);
-    setItems((prev) => ({ ...prev, [requestId]: data || [] }));
-  }
-
-  async function updateStatus(id, status) {
-    setRequests((rs) => rs.map((r) => (r.id === id ? { ...r, status } : r)));
-    await supabase.from("service_requests").update({ status }).eq("id", id);
-    await supabase.from("activity_logs").insert({ actor_id: profile.id, actor_label: profile.full_name, action: "request_status_changed", target_table: "service_requests", target_id: id, metadata: { status } });
-  }
-  async function assignWorker(id, workerId) {
-    const worker = workers.find((w) => w.id === workerId);
-    setRequests((rs) => rs.map((r) => (r.id === id ? { ...r, assigned_worker_id: workerId || null, workers: worker ? { full_name: worker.full_name } : null } : r)));
-    await supabase.from("service_requests").update({ assigned_worker_id: workerId || null }).eq("id", id);
-    await supabase.from("activity_logs").insert({ actor_id: profile.id, actor_label: profile.full_name, action: "worker_assigned", target_table: "service_requests", target_id: id, metadata: { workerId } });
-    if (workerId) {
-      await supabase.from("notifications").insert({ recipient_id: workerId, type: "pickup_assigned", title: "New request assigned to you", related_request_id: id });
-    }
-  }
-  // Payment can happen before or after cleaning — this only ever gates the
-  // Receipt (see Track.jsx); the Ticket stays available regardless.
-  async function setPaid(id, isPaid) {
-    await supabase.from("service_requests").update({ payment_status: isPaid ? "paid" : "unpaid" }).eq("id", id);
-    await supabase.from("activity_logs").insert({ actor_id: profile.id, actor_label: profile.full_name, action: isPaid ? "payment_marked_paid" : "payment_marked_unpaid", target_table: "service_requests", target_id: id });
-    setRequests((rs) => rs.map((r) => (r.id === id ? { ...r, payment_status: isPaid ? "paid" : "unpaid" } : r)));
-  }
 
   const filtered = requests
     .filter((r) => {
@@ -354,102 +349,25 @@ function RequestsTab({ profile }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filtered.length === 0 && <EmptyState title="No requests match this view" />}
-        {filtered.map((r) => {
-          const open = openId === r.id;
-          return (
-            <div key={r.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, overflow: "hidden" }}>
-              <div onClick={() => { setOpenId(open ? null : r.id); loadItems(r.id); }} style={{ padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center", cursor: "pointer", flexWrap: "wrap", gap: 10 }}>
-                <div>
-                  <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    {r.pickup_now && r.status !== "completed" && r.status !== "cancelled" && (
-                      <span style={{ background: "#FCE8E8", color: "#B23131", fontSize: 11, fontWeight: 800, padding: "3px 8px", borderRadius: 999 }}>🔴 PICKUP NOW</span>
-                    )}
-                    {r.public_request_number} · {r.customer_name}
-                    <button onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(r.public_request_number); }} title="Copy request number" style={{ background: "none", border: "none", cursor: "pointer", color: "#8792A8", display: "flex", padding: 2 }}>
-                      <Copy size={13} />
-                    </button>
-                    <button onClick={(e) => { e.stopPropagation(); window.open(`https://wa.me/${normalizeKenyanPhone(r.phone_display)}?text=${encodeURIComponent(`Hello ${r.customer_name}, your King's Dry Cleaners request ${r.public_request_number} — track it here: ${window.location.origin}/track?request=${r.public_request_number}`)}`, "_blank"); }} title="Send tracking link to customer via WhatsApp" style={{ background: "none", border: "none", cursor: "pointer", color: "#25D366", display: "flex", padding: 2 }}>
-                      <MessageCircle size={14} />
-                    </button>
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "#8792A8" }}>{r.services?.name || `Other — ${r.custom_service}`} · {r.phone_display} · {fmtDate(r.created_at)}</div>
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  {r.payment_status === "paid" && <span style={{ fontSize: 11, fontWeight: 800, color: "#0C7A3D", background: "#E4F9EC", padding: "3px 8px", borderRadius: 999 }}>Paid</span>}
-                  <Badge status={r.status} />
-                </div>
-              </div>
-              {open && (
-                <div style={{ borderTop: "1px solid #F0F3FA", padding: 16, background: C.paleBlue }}>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 10, fontSize: 13, marginBottom: 14 }}>
-                    <div><b>Quantity:</b> {r.quantity_approx || "—"}</div>
-                    <div><b>Weight:</b> {r.weight_approx || "—"}</div>
-                    <div><b>Items:</b> {(items[r.id] || []).map((i) => `${i.item_name}${i.quantity ? ` (${i.quantity})` : ""}`).join(", ") || "—"}</div>
-                    <div><b>Special care:</b> {r.special_care || "—"}</div>
-                    <div><b>Stains:</b> {r.stain_notes || "—"}</div>
-                    <div><b>Notes:</b> {r.general_notes || "—"}</div>
-                    <div><b>Fulfillment:</b> {r.fulfillment_type === "pickup" ? `Pickup — ${r.pickup_area}` : "Drop-off"}</div>
-                    {r.fulfillment_type === "pickup" && <>
-                      <div><b>Location:</b> {r.pickup_location}</div>
-                      <div><b>Directions:</b> {r.pickup_directions || "—"}</div>
-                      {(r.pickup_county || r.pickup_constituency || r.pickup_ward) && (
-                        <div><b>Admin area:</b> {[r.pickup_county, r.pickup_constituency, r.pickup_ward].filter(Boolean).join(" / ")}</div>
-                      )}
-                      <div>
-                        <b>{r.pickup_now ? "Requested:" : "Preferred:"}</b>{" "}
-                        {r.pickup_now ? "As soon as possible (Pick Now)" : `${r.pickup_date || ""} ${r.pickup_time || ""}`}
-                      </div>
-                      {r.pickup_lat != null && r.pickup_lng != null && (
-                        <div>
-                          <b>Coordinates:</b> {r.pickup_lat.toFixed(5)}, {r.pickup_lng.toFixed(5)}
-                          {r.pickup_accuracy_m != null && ` (±${Math.round(r.pickup_accuracy_m)}m)`}
-                          {" — "}
-                          <a href={`https://www.google.com/maps?q=${r.pickup_lat},${r.pickup_lng}`} target="_blank" rel="noreferrer" style={{ color: C.bright, fontWeight: 700 }}>Open in Maps</a>
-                        </div>
-                      )}
-                    </>}
-                    <div><b>Email:</b> {r.email || "—"}</div>
-                    {(r.material || r.custom_material) && <div><b>Material:</b> {r.material === "Other" ? r.custom_material : r.material}</div>}
-                    {r.collector_name && (
-                      <div><b>Collector:</b> {r.collector_name}{r.collector_relationship ? ` (${r.collector_relationship})` : ""}{r.collector_phone ? ` — ${r.collector_phone}` : ""}{r.collector_note ? ` · ${r.collector_note}` : ""}</div>
-                    )}
-                    {r.return_method && (
-                      <div>
-                        <b>Return preference:</b>{" "}
-                        {r.return_method === "customer_pickup" ? "Customer will pick up" : r.return_method === "delivery" ? "Deliver to customer" : "Someone else will collect"}
-                        {r.return_method === "send_someone" && r.return_collector_name ? ` — ${r.return_collector_name}${r.return_collector_phone ? ` (${r.return_collector_phone})` : ""}` : ""}
-                        {r.return_set_at ? ` · Chosen ${fmtDateTime(r.return_set_at)}` : ""}
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-                    <Select value={r.status} onChange={(e) => updateStatus(r.id, e.target.value)} style={{ width: 190 }}>
-                      {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                    </Select>
-                    <Select value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(r.id, e.target.value)} style={{ width: 180 }}>
-                      <option value="">Unassigned</option>
-                      {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}</option>)}
-                    </Select>
-                    <Button variant={r.payment_status === "paid" ? "secondary" : "primary"} onClick={() => setPaid(r.id, r.payment_status !== "paid")}>
-                      {r.payment_status === "paid" ? "✓ Paid — Undo" : "Mark Paid"}
-                    </Button>
-                    <Button variant="whatsapp" onClick={() => window.open(`https://wa.me/${normalizeKenyanPhone(r.phone_display)}`, "_blank")}><MessageCircle size={14} /> WhatsApp</Button>
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })}
+        {filtered.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} subtitle={`${r.services?.name || `Other — ${r.custom_service}`} · ${fmtDate(r.created_at)}`} />)}
       </div>
     </Section>
   );
 }
 
 /* ---------------- PICKUPS ---------------- */
-function PickupsTab({ profile }) {
+// Makes a whole card open the request, while its own buttons and links still work.
+function openable(r, onOpen) {
+  const inner = (e) => e.target.closest("a,button");
+  return {
+    role: "button", tabIndex: 0,
+    onClick: (e) => { if (!inner(e)) onOpen(r.id); },
+    onKeyDown: (e) => { if (e.key === "Enter" && !inner(e)) onOpen(r.id); },
+  };
+}
+function PickupsTab({ profile, onOpen, subTab, setSubTab }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [subTab, setSubTab] = useState("pickup"); // "pickup" | "delivery" — proper submenus under the shared Pickup & Delivery section
   const [pickNowOnly, setPickNowOnly] = useState(false);
 
   const load = useCallback(async () => {
@@ -533,7 +451,7 @@ function PickupsTab({ profile }) {
       {pickups.length === 0 ? <EmptyState title="No pickup requests right now" /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 30 }}>
           {pickups.map((r) => (
-            <div key={r.id} style={{ background: "#fff", border: r.pickup_now ? "1.5px solid #B23131" : "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
+            <div key={r.id} {...openable(r, onOpen)} style={{ cursor: "pointer", background: "#fff", border: r.pickup_now ? "1.5px solid #B23131" : "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
               <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, marginBottom: 4, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 {r.pickup_now && <span style={{ background: "#FCE8E8", color: "#B23131", fontSize: 11, fontWeight: 800, padding: "3px 8px", borderRadius: 999 }}>🔴 PICKUP NOW</span>}
                 {r.public_request_number} · {r.customer_name}
@@ -566,7 +484,7 @@ function PickupsTab({ profile }) {
       {deliveries.length === 0 ? <EmptyState title="No delivery requests right now" desc="Requests appear here once a customer chooses “Deliver It To Me” on their tracking page." /> : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {deliveries.map((r) => (
-            <div key={r.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
+            <div key={r.id} {...openable(r, onOpen)} style={{ cursor: "pointer", background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
               <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, marginBottom: 4 }}>{r.public_request_number} · {r.customer_name}</div>
               <div style={{ fontSize: 12.5, color: "#8792A8" }}>{r.pickup_area || r.phone_display}{r.return_set_at ? ` · Requested ${fmtDateTime(r.return_set_at)}` : ""}</div>
               <div style={{ marginTop: 10, display: "flex", gap: 10, alignItems: "center" }}>

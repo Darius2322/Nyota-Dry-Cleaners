@@ -189,3 +189,13 @@ export function Spinner({ label }) {
     </div>
   );
 }
+
+// Round initials avatar used for customers on the tracking and admin screens.
+export function Avatar({ name, size = 44 }) {
+  const initials = (name || "?").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  return (
+    <div aria-hidden="true" style={{ width: size, height: size, flexShrink: 0, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: `linear-gradient(135deg, ${C.bright}, ${C.navy})`, color: "#fff", fontWeight: 800, fontSize: size * 0.36, fontFamily: "'Plus Jakarta Sans', sans-serif", boxShadow: "0 6px 16px rgba(16,42,114,0.25)" }}>
+      {initials}
+    </div>
+  );
+}
