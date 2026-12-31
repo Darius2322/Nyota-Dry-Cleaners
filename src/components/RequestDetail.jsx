@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, SlidersHorizontal, History, MapPin } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
-import { Button, Section, Badge, Select, Spinner, EmptyState, Field, Avatar } from "./UI";
+import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
 
 const TABS = [
   ["overview", "Overview", LayoutList], ["items", "Items", Shirt], ["logistics", "Pickup", Truck],
@@ -33,6 +33,7 @@ export function RequestDetail({ id, profile, onBack }) {
   const [tab, setTab] = useState("overview");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [amount, setAmount] = useState(null); // null until the admin types
 
   const load = useCallback(async () => {
     const [req, it, hist, w] = await Promise.all([
@@ -148,6 +149,12 @@ export function RequestDetail({ id, profile, onBack }) {
                   <option value="">Unassigned</option>
                   {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}</option>)}
                 </Select>
+              </Field>
+              <Field label="Amount (KES)">
+                <div style={{ display: "flex", gap: 8 }}>
+                  <TextInput type="number" min="0" inputMode="numeric" value={amount ?? r.amount ?? ""} onChange={(e) => setAmount(e.target.value)} />
+                  <Button variant="secondary" disabled={amount === null} onClick={async () => { const value = amount === "" ? null : Number(amount); if (await change({ amount: value }, "amount_set", { amount: value })) setAmount(null); }}>Save</Button>
+                </div>
               </Field>
               <Button variant={paid ? "secondary" : "primary"} full onClick={() => change({ payment_status: paid ? "unpaid" : "paid" }, paid ? "payment_marked_unpaid" : "payment_marked_paid")}>
                 {paid ? "✓ Paid — Undo" : "Mark Paid"}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { LogIn, Loader2, CheckCircle2, Circle, MessageCircle, Phone, Copy, Check, Download, History, UserPen, LogOut, ChevronRight, Star } from "lucide-react";
+import { LogIn, Loader2, CheckCircle2, Circle, MessageCircle, Phone, Copy, Check, Download, History, Settings, LogOut, ChevronRight, ChevronDown, ArrowLeft, Star } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { BRAND, C, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
@@ -125,13 +125,14 @@ export default function TrackPage() {
 
 function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref, telHref }) {
   const [showHistory, setShowHistory] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [editing, setEditing] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const paid = record.payment_status === "paid";
   const currentIdx = STATUS_FLOW.findIndex((s) => s.key === record.status);
-  const previous = requests.filter((r) => r.public_request_number !== record.public_request_number);
+  const statusLabel = record.status === "cancelled" ? "Cancelled" : STATUS_FLOW[currentIdx]?.label;
 
   async function copy() {
     try { await navigator.clipboard.writeText(record.public_request_number); } catch { return; }
@@ -157,36 +158,52 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
     ["Payment", paid ? "Paid" : "Unpaid"],
   ];
 
+  if (showHistory) {
+    return (
+      <HistoryView
+        requests={requests}
+        onBack={() => setShowHistory(false)}
+        onOpen={(n) => { onSelect(n); setShowHistory(false); window.scrollTo(0, 0); }}
+      />
+    );
+  }
+
   return (
     <Section style={{ padding: "24px 16px 56px", background: C.paleBlue }}>
       <div className="nyota-fade-in" style={{ maxWidth: 520, margin: "0 auto" }}>
-        <div style={{ ...card, textAlign: "center" }}>
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}><Avatar name={record.customer_name} size={76} /></div>
-          <div style={{ fontWeight: 800, fontSize: 21, color: C.navy }}>{record.customer_name}</div>
-          <button onClick={copy} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, background: C.paleBlue, border: "none", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.royal }}>
-            {copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> {record.public_request_number}</>}
-          </button>
-          <div style={{ marginTop: 10 }}><Badge status={record.status} /></div>
-          <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 14 }}>
-            <Button variant="subtle" onClick={() => setShowHistory((v) => !v)} style={{ padding: "9px 13px", fontSize: 13 }}><History size={15} /> Previous requests ({previous.length})</Button>
-            <Button variant="subtle" onClick={() => setEditing((v) => !v)} style={{ padding: "9px 13px", fontSize: 13 }}><UserPen size={15} /> Change name or number</Button>
+        <div style={{ ...card, padding: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <button onClick={() => setShowProfile((v) => !v)} aria-expanded={showProfile} style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 12, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+              <Avatar name={record.customer_name} size={52} />
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 4, fontWeight: 800, fontSize: 17, color: C.navy }}>
+                  {record.customer_name}
+                  <ChevronDown size={16} color="#8792A8" style={{ transform: showProfile ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
+                </span>
+                <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#8792A8" }}>{record.public_request_number}</span>
+              </span>
+            </button>
+            <button onClick={() => setEditing((v) => !v)} aria-label="Change name or number" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 12, border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: editing ? C.royal : C.paleBlue }}>
+              <Settings size={20} color={editing ? "#fff" : C.royal} />
+            </button>
           </div>
+          {showProfile && (
+            <div className="nyota-fade-in" style={{ marginTop: 12, borderTop: "1px solid #EEF2F7", paddingTop: 6 }}>
+              {[["Name", record.customer_name], ["Phone number", creds.phone], ["Request number", record.public_request_number], ["Total requests", requests.length], ["Customer since", fmtDate(requests[requests.length - 1].created_at)]].map(([label, value]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "6px 0" }}>
+                  <span style={{ color: "#8792A8", fontWeight: 600 }}>{label}</span><span style={{ color: C.navy, fontWeight: 700, textAlign: "right" }}>{value}</span>
+                </div>
+              ))}
+              <button onClick={copy} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, background: C.paleBlue, border: "none", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 700, fontSize: 12.5, color: C.royal }}>
+                {copied ? <><Check size={13} /> Copied</> : <><Copy size={13} /> Copy request number</>}
+              </button>
+            </div>
+          )}
         </div>
 
-        {showHistory && (
-          <div style={card}>
-            {previous.length === 0 && <div style={{ fontSize: 13.5, color: "#8792A8", textAlign: "center" }}>No other requests under this number yet.</div>}
-            {previous.map((r) => (
-              <button key={r.public_request_number} onClick={() => { onSelect(r.public_request_number); setShowHistory(false); window.scrollTo(0, 0); }} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "11px 0", background: "none", border: "none", borderBottom: "1px solid #EEF2F7", cursor: "pointer", textAlign: "left" }}>
-                <span>
-                  <span style={{ display: "block", fontWeight: 700, fontSize: 13.5, color: C.navy }}>{r.public_request_number}</span>
-                  <span style={{ fontSize: 12, color: "#8792A8" }}>{r.service_name || r.custom_service} · {fmtDate(r.created_at)}</span>
-                </span>
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Badge status={r.status} /><ChevronRight size={16} color="#8792A8" /></span>
-              </button>
-            ))}
-          </div>
-        )}
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+          <Button variant="secondary" onClick={() => setShowHistory(true)} style={{ padding: "9px 22px", fontSize: 13.5 }}><History size={16} /> View history</Button>
+        </div>
 
         {editing && <EditProfile record={record} creds={creds} onDone={(n, p) => { setEditing(false); onUpdated(n, p); }} onCancel={() => setEditing(false)} />}
 
@@ -198,6 +215,11 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
         {record.status === "ready" && (
           <ReturnPreferencePicker key={record.public_request_number} requestNumber={record.public_request_number} phone={creds.phone} current={record.return_method} />
         )}
+
+        <div style={{ ...card, textAlign: "center", border: "none", color: "#fff", background: record.status === "cancelled" ? "#B23131" : record.status === "completed" ? "#0C7A3D" : `linear-gradient(135deg, ${C.bright}, ${C.navy})` }}>
+          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", opacity: 0.8 }}>Current status</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{statusLabel}</div>
+        </div>
 
         <div style={card}>
           <div style={{ fontWeight: 800, color: C.navy, marginBottom: 12 }}>Progress</div>
@@ -241,6 +263,36 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
         </div>
       </div>
       {showReview && <ReviewModal requestNumber={record.public_request_number} serviceName={record.custom_service || record.service_name} onClose={() => setShowReview(false)} />}
+    </Section>
+  );
+}
+
+function HistoryView({ requests, onBack, onOpen }) {
+  return (
+    <Section style={{ padding: "20px 16px 56px", background: C.paleBlue, minHeight: "70vh" }}>
+      <div className="nyota-fade-in" style={{ maxWidth: 520, margin: "0 auto" }}>
+        <Button variant="subtle" onClick={onBack} style={{ padding: "8px 13px", fontSize: 13, marginBottom: 14, background: "#fff" }}><ArrowLeft size={15} /> Back</Button>
+        <H2>Your history</H2>
+        {requests.map((r) => (
+          <div key={r.public_request_number} style={card}>
+            <button onClick={() => onOpen(r.public_request_number)} style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+              <span>
+                <span style={{ display: "block", fontWeight: 800, fontSize: 14, color: C.navy }}>{r.public_request_number}</span>
+                <span style={{ fontSize: 12, color: "#8792A8" }}>{r.service_name || r.custom_service}</span>
+              </span>
+              <span style={{ display: "flex", alignItems: "center", gap: 6 }}><Badge status={r.status} /><ChevronRight size={16} color="#8792A8" /></span>
+            </button>
+            <div style={{ marginTop: 10, borderTop: "1px solid #EEF2F7", paddingTop: 8 }}>
+              {[...(r.timeline || [])].reverse().map((h, i) => (
+                <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12.5, padding: "4px 0" }}>
+                  <span style={{ color: C.navy, fontWeight: 600 }}>{STATUS_FLOW.find((x) => x.key === h.status)?.label || "Cancelled"}</span>
+                  <span style={{ color: "#8792A8" }}>{fmtDateTime(h.created_at)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
     </Section>
   );
 }

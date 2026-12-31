@@ -3,13 +3,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
   Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X, Bell,
-  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
 import { C, STATUS_FLOW, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, H2, Badge, Select, TextInput, TextArea, Spinner, EmptyState, Field, Avatar } from "../components/UI";
 import { RequestDetail } from "../components/RequestDetail";
+import { PaymentsTab } from "../components/Payments";
 import { Logo } from "../components/Layout";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
 
@@ -17,6 +18,7 @@ const NAV = [
   ["dashboard", "Dashboard", LayoutDashboard],
   ["requests", "Requests", ClipboardList],
   ["pickups", "Pickup & Delivery", Truck],
+  ["payments", "Payments", Wallet],
   ["workers", "Workers", Users],
   ["services", "Services", Sparkles],
   ["gallery", "Gallery", ImageIcon],
@@ -164,6 +166,7 @@ export default function AdminDashboard() {
           {tab === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
           {tab === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
           {tab === "pickups" && <PickupsTab profile={profile} onOpen={openRequest} subTab={pickupSubTab} setSubTab={setPickupSubTab} />}
+          {tab === "payments" && <PaymentsTab onOpen={openRequest} />}
           {tab === "workers" && <WorkersTab profile={profile} />}
           {tab === "services" && <ServicesTab />}
           {tab === "gallery" && <GalleryTab profile={profile} />}
