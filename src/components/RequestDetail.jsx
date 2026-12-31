@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, SlidersHorizontal, History, MapPin } from "lucide-react";
+import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, SlidersHorizontal, History, MapPin, KeyRound } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
@@ -19,6 +19,42 @@ function Rows({ rows }) {
           <div style={{ fontSize: 14, color: C.navy, fontWeight: 600, marginTop: 3, overflowWrap: "anywhere" }}>{value || "—"}</div>
         </div>
       ))}
+    </div>
+  );
+}
+
+// The customer's tracking sign-in, with the admin password reset.
+function CustomerSignIn({ requestId }) {
+  const [account, setAccount] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.rpc("admin_customer_account", { p_request_id: requestId });
+    setAccount(data);
+  }, [requestId]);
+  useEffect(() => { load(); }, [load]);
+
+  if (!account) return null;
+
+  async function reset() {
+    if (!window.confirm(`Reset the password for ${account.username} to Kings@001?`)) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("admin_reset_customer_password", { p_request_id: requestId });
+    setBusy(false);
+    setMessage(error ? error.message : data === "ok" ? "✓ Password is now Kings@001. They must change it when they sign in." : data);
+    load();
+  }
+
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 16, marginTop: 14 }}>
+      <div style={{ fontWeight: 800, color: C.navy, marginBottom: 6 }}>Customer sign-in</div>
+      <div style={{ fontSize: 13.5, color: C.navy, marginBottom: 4 }}>Username: <strong>{account.username}</strong></div>
+      <div style={{ fontSize: 12.5, color: "#8792A8", marginBottom: 12 }}>
+        {account.must_change ? "Reset, waiting for them to choose a new password." : account.phone_is_password ? "Password: their phone number." : "They set their own password."}
+      </div>
+      <Button variant="secondary" full disabled={busy} onClick={reset}><KeyRound size={16} /> Reset password</Button>
+      {message && <div role="status" style={{ fontSize: 13, color: "#4A5578", marginTop: 10 }}>{message}</div>}
     </div>
   );
 }
@@ -162,6 +198,7 @@ export function RequestDetail({ id, profile, onBack }) {
               {error && <div style={{ color: "#B23131", fontSize: 13, marginTop: 10 }}>Not saved: {error}</div>}
             </div>
           )}
+          {tab === "manage" && profile.role === "admin" && <CustomerSignIn requestId={id} />}
           {tab === "history" && (history.length === 0 ? <EmptyState title="No history yet" /> : (
             <Rows rows={history.map((h, i) => [`${i + 1}. ${STATUS_LABEL[h.status] || h.status}`, `${fmtDate(h.created_at)} · ${fmtDateTime(h.created_at).split(", ").pop()} · ${h.changed_by_label || "system"}`])} />
           ))}

@@ -1,96 +1,113 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { LogIn, Loader2, CheckCircle2, Circle, MessageCircle, Phone, Copy, Check, Download, History, Settings, LogOut, ChevronRight, ChevronDown, ArrowLeft, Star } from "lucide-react";
+import { LogIn, Loader2, CheckCircle2, Circle, MessageCircle, Phone, Copy, Check, Download, History, Settings, LogOut, ChevronRight, ChevronDown, ArrowLeft, Star, Share2 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { BRAND, C, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
-import { Field, TextInput, PasswordInput, Button, Section, Eyebrow, H2, Badge, Avatar, Spinner } from "../components/UI";
+import { Field, TextInput, PasswordInput, Button, Section, Eyebrow, H2, Badge, Avatar, Spinner, EmptyState } from "../components/UI";
 import { RequestQR } from "../components/RequestQR";
-import { downloadTicketPdf } from "../lib/generatePdf";
+import { downloadTicketPdf, shareTicketPdf } from "../lib/generatePdf";
 import { ReturnPreferencePicker, ReviewModal } from "../components/TrackExtras";
 
 const SESSION_KEY = "kings-customer"; // sessionStorage: signed out when the tab closes
+const iconButton = { height: 42, width: 42, flexShrink: 0, borderRadius: 12, border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: "#EEF4FF" };
 
-// Accepts "kdc2026004821" or an old NYT number; anything else is treated as a name.
-function normalizeIdentifier(raw) {
-  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const m = cleaned.match(/^(?:KDC|NYT)(\d{4})(\d+)$/);
-  return m ? `KDC-${m[1]}-${m[2]}` : raw.trim();
+// The browser only keeps a sign-in token, never the password.
+function readToken() {
+  try { return sessionStorage.getItem(SESSION_KEY) || ""; } catch { return ""; }
 }
-
-function readSession() {
-  try { return JSON.parse(sessionStorage.getItem(SESSION_KEY)); } catch { return null; }
-}
-function writeSession(value) {
+function writeToken(token) {
   try {
-    if (value) sessionStorage.setItem(SESSION_KEY, JSON.stringify(value));
+    if (token) sessionStorage.setItem(SESSION_KEY, token);
     else sessionStorage.removeItem(SESSION_KEY);
   } catch { /* storage blocked: the sign-in just won't survive a refresh */ }
 }
 
 const card = { background: "#fff", border: "1px solid #E7ECF6", borderRadius: 18, padding: 18, marginBottom: 14, boxShadow: "0 6px 20px rgba(16,42,114,0.06)" };
+const errorBox = { background: "#FCE8E8", color: "#B23131", padding: 12, borderRadius: 10, fontSize: 13.5, marginBottom: 14 };
 
 export default function TrackPage() {
   const { waHref, telHref } = useBusinessSettings();
   const [params] = useSearchParams();
   const linked = params.get("request"); // from a scanned QR code
   const [identifier, setIdentifier] = useState(linked || "");
-  const [phone, setPhone] = useState("");
-  const [creds, setCreds] = useState(null);
-  const [requests, setRequests] = useState([]);
-  const [selected, setSelected] = useState(null);
-  const [busy, setBusy] = useState(() => !!readSession());
+  const [password, setPassword] = useState("");
+  const [token, setToken] = useState(readToken);
+  const [me, setMe] = useState(null);
+  const [selected, setSelected] = useState(linked);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [forgot, setForgot] = useState(false);
 
-  async function signIn(id, pass, wanted) {
+  const signedOut = useCallback((message = "") => {
+    writeToken("");
+    setToken("");
+    setMe(null);
+    setPassword("");
+    setError(message);
+  }, []);
+
+  const load = useCallback(async (t) => {
+    const { data, error: rpcError } = await supabase.rpc("customer_me", { p_token: t });
+    if (rpcError) signedOut("Something went wrong. Please sign in again.");
+    else if (!data) signedOut("Your sign-in has ended. Please sign in again.");
+    else setMe(data);
+  }, [signedOut]);
+
+  useEffect(() => { if (token) load(token); }, [token, load]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (!identifier.trim() || !password) return;
     setBusy(true);
     setError("");
-    const { data, error: rpcError } = await supabase.rpc("customer_portal", { p_identifier: id, p_phone: pass });
+    const { data, error: rpcError } = await supabase.rpc("customer_sign_in", { p_identifier: identifier.trim(), p_password: password });
     setBusy(false);
-    if (rpcError) { setError("Something went wrong. Please try again."); return; }
-    if (!data?.length) {
-      writeSession(null);
-      setCreds(null);
-      setError("We couldn't find that. Check your request number or name, and your phone number.");
-      return;
-    }
-    const find = (n) => data.find((r) => r.public_request_number.toLowerCase() === (n || "").toLowerCase());
-    setRequests(data);
-    setSelected((find(wanted) || find(id) || data[0]).public_request_number);
-    setCreds({ id, phone: pass });
-    writeSession({ id, phone: pass });
-  }
-
-  useEffect(() => {
-    const saved = readSession();
-    if (saved) signIn(saved.id, saved.phone, linked);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  function submit(e) {
-    e.preventDefault();
-    if (identifier.trim() && phone.trim()) signIn(normalizeIdentifier(identifier), phone.trim());
+    if (rpcError || !data?.token) { setError(data?.error || "Something went wrong. Please try again."); return; }
+    writeToken(data.token);
+    setToken(data.token);
   }
 
   function logOut() {
-    writeSession(null);
-    setCreds(null);
-    setRequests([]);
+    supabase.rpc("customer_sign_out", { p_token: token }).then(() => {});
     setIdentifier("");
-    setPhone("");
+    setSelected(null);
+    signedOut();
   }
 
-  const record = requests.find((r) => r.public_request_number === selected);
+  if (token && !me) return <Spinner label="Opening your account…" />;
 
-  if (creds && record) {
+  if (me?.account.must_change) {
     return (
-      <Portal
-        record={record} requests={requests} creds={creds} onSelect={setSelected} onLogOut={logOut}
-        onUpdated={(name, newPhone) => signIn(name, newPhone, record.public_request_number)}
-        waHref={waHref} telHref={telHref}
-      />
+      <Section>
+        <div style={{ maxWidth: 420, margin: "0 auto" }}>
+          <Eyebrow>Password reset</Eyebrow>
+          <H2>Choose a new password</H2>
+          <p style={{ color: "#6B7695", fontSize: 14 }}>Your password was reset. Set your own before you continue.</p>
+          <PasswordForm token={token} skipCurrent onDone={() => load(token)} />
+          <Button variant="subtle" full onClick={logOut} style={{ marginTop: 10 }}>Log out</Button>
+        </div>
+      </Section>
     );
   }
-  if (busy && readSession()) return <Spinner label="Opening your account…" />;
+
+  if (me) {
+    const record = me.requests.find((r) => r.public_request_number === selected) || me.requests[0];
+    if (record) {
+      return (
+        <Portal
+          record={record} requests={me.requests} account={me.account} token={token} onSelect={setSelected} onLogOut={logOut}
+          onUpdated={() => load(token)} waHref={waHref} telHref={telHref}
+        />
+      );
+    }
+    return (
+      <Section>
+        <EmptyState title="No requests on this account" desc="Book a service and it will show here." />
+        <div style={{ textAlign: "center" }}><Button variant="subtle" onClick={logOut}>Log out</Button></div>
+      </Section>
+    );
+  }
 
   return (
     <Section>
@@ -99,14 +116,24 @@ export default function TrackPage() {
           <div style={{ textAlign: "center", marginBottom: 26 }}>
             <Eyebrow>Track Your Order</Eyebrow>
             <H2>Track My Request</H2>
-            <p style={{ color: "#6B7695", fontSize: 14 }}>Sign in with your request number or your name. Your password is the phone number you booked with.</p>
+            <p style={{ color: "#6B7695", fontSize: 14 }}>Sign in with your username, phone number or request number. Until you change it, your password is the phone number you booked with.</p>
           </div>
-          <Field label="Request number or name" required><TextInput value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="KDC-2026-004821 or your name" autoComplete="username" /></Field>
-          <Field label="Password (your phone number)" required><PasswordInput value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" autoComplete="current-password" /></Field>
-          {error && <div style={{ background: "#FCE8E8", color: "#B23131", padding: 12, borderRadius: 10, fontSize: 13.5, marginBottom: 14 }}>{error}</div>}
+          <Field label="Username, phone or request number" required><TextInput value={identifier} onChange={(e) => setIdentifier(e.target.value)} placeholder="Username, 07XX… or KDC-2026-…" autoComplete="username" /></Field>
+          <Field label="Password or PIN" required><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></Field>
+          {error && <div style={errorBox}>{error}</div>}
           <Button type="submit" variant="primary" full disabled={busy}>
             {busy ? <><Loader2 size={16} className="spin" /> Signing in…</> : <><LogIn size={16} /> Sign In</>}
           </Button>
+          <button type="button" onClick={() => setForgot((v) => !v)} style={{ display: "block", margin: "14px auto 0", background: "none", border: "none", color: C.royal, fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>Forgot password?</button>
+          {forgot && (
+            <div style={{ ...card, marginTop: 10, textAlign: "center", fontSize: 13.5, color: "#4A5578" }}>
+              Contact us and we'll reset it for you.
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 10 }}>
+                {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, please reset my tracking password.`), "_blank")}><MessageCircle size={16} /> WhatsApp</Button>}
+                {telHref && <Button variant="secondary" onClick={() => window.open(telHref)}><Phone size={16} /> Call</Button>}
+              </div>
+            </div>
+          )}
         </form>
         <div className="nyota-fade-in track-hero-img" style={{ borderRadius: 20, overflow: "hidden" }}>
           <img src="/images/folding-on-bed.jpg" alt="Freshly cleaned laundry, folded and ready" style={{ width: "100%", height: "100%", minHeight: 280, objectFit: "cover", display: "block" }} />
@@ -123,13 +150,15 @@ export default function TrackPage() {
   );
 }
 
-function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref, telHref }) {
+function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdated, waHref, telHref }) {
   const [showHistory, setShowHistory] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const [editing, setEditing] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [showTracking, setShowTracking] = useState(true);
+  const [shareNote, setShareNote] = useState("");
   const paid = record.payment_status === "paid";
   const currentIdx = STATUS_FLOW.findIndex((s) => s.key === record.status);
   const statusLabel = record.status === "cancelled" ? "Cancelled" : STATUS_FLOW[currentIdx]?.label;
@@ -144,6 +173,14 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
     setDownloading(true);
     try { await downloadTicketPdf(record, kind); }
     catch { alert("Couldn't generate the PDF. Please try again."); }
+    setDownloading(false);
+  }
+
+  async function share() {
+    setDownloading(true);
+    setShareNote("");
+    try { setShareNote(await shareTicketPdf(record, paid ? "receipt" : "ticket")); }
+    catch { setShareNote("Couldn't prepare the ticket. Please try again."); }
     setDownloading(false);
   }
 
@@ -172,26 +209,29 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
     <Section style={{ padding: "24px 16px 56px", background: C.paleBlue }}>
       <div className="nyota-fade-in" style={{ maxWidth: 520, margin: "0 auto" }}>
         <div style={{ ...card, padding: 14 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button onClick={() => setShowProfile((v) => !v)} aria-expanded={showProfile} style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 12, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
-              <Avatar name={record.customer_name} size={52} />
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <button onClick={() => setShowProfile((v) => !v)} aria-expanded={showProfile} style={{ display: "flex", flex: 1, minWidth: 0, alignItems: "center", gap: 10, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
+              <Avatar name={account.name} size={44} />
               <span style={{ minWidth: 0 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 4, fontWeight: 800, fontSize: 17, color: C.navy }}>
-                  {record.customer_name}
-                  <ChevronDown size={16} color="#8792A8" style={{ transform: showProfile ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
+                <span style={{ display: "flex", alignItems: "center", gap: 4, fontWeight: 800, fontSize: 16, color: C.navy }}>
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{account.name}</span>
+                  <ChevronDown size={15} color="#8792A8" style={{ flexShrink: 0, transform: showProfile ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
                 </span>
-                <span style={{ display: "block", fontSize: 12.5, fontWeight: 600, color: "#8792A8" }}>{record.public_request_number}</span>
+                <span style={{ display: "block", whiteSpace: "nowrap", fontSize: 11.5, fontWeight: 600, color: "#8792A8" }}>{record.public_request_number}</span>
               </span>
             </button>
-            <button onClick={() => setEditing((v) => !v)} aria-label="Change name or number" style={{ width: 42, height: 42, flexShrink: 0, borderRadius: 12, border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: editing ? C.royal : C.paleBlue }}>
-              <Settings size={20} color={editing ? "#fff" : C.royal} />
+            <button onClick={() => setShowHistory(true)} style={{ ...iconButton, width: 52, flexDirection: "column", gap: 1, fontWeight: 700, fontSize: 10.5, color: C.royal }}>
+              <History size={17} /> History
+            </button>
+            <button onClick={() => setEditing((v) => !v)} aria-label="Account settings" style={{ ...iconButton, background: editing ? C.royal : C.paleBlue }}>
+              <Settings size={19} color={editing ? "#fff" : C.royal} />
             </button>
           </div>
           {showProfile && (
             <div className="nyota-fade-in" style={{ marginTop: 12, borderTop: "1px solid #EEF2F7", paddingTop: 6 }}>
-              {[["Name", record.customer_name], ["Phone number", creds.phone], ["Request number", record.public_request_number], ["Total requests", requests.length], ["Customer since", fmtDate(requests[requests.length - 1].created_at)]].map(([label, value]) => (
+              {[["Name", account.name], ["Username", account.username], ["Phone number", account.phone], ["Email", account.email || "—"], ["Request number", record.public_request_number], ["Total requests", requests.length], ["Customer since", fmtDate(requests[requests.length - 1].created_at)]].map(([label, value]) => (
                 <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13, padding: "6px 0" }}>
-                  <span style={{ color: "#8792A8", fontWeight: 600 }}>{label}</span><span style={{ color: C.navy, fontWeight: 700, textAlign: "right" }}>{value}</span>
+                  <span style={{ color: "#8792A8", fontWeight: 600 }}>{label}</span><span style={{ color: C.navy, fontWeight: 700, textAlign: "right", overflowWrap: "anywhere" }}>{value}</span>
                 </div>
               ))}
               <button onClick={copy} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, background: C.paleBlue, border: "none", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 700, fontSize: 12.5, color: C.royal }}>
@@ -201,28 +241,30 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
           )}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-          <Button variant="secondary" onClick={() => setShowHistory(true)} style={{ padding: "9px 22px", fontSize: 13.5 }}><History size={16} /> View history</Button>
-        </div>
-
-        {editing && <EditProfile record={record} creds={creds} onDone={(n, p) => { setEditing(false); onUpdated(n, p); }} onCancel={() => setEditing(false)} />}
-
-        {record.pickup_now && !["completed", "cancelled"].includes(record.status) && (
-          <div style={{ textAlign: "center", marginBottom: 14, background: "#FCE8E8", color: "#B23131", padding: 12, borderRadius: 12, fontWeight: 700, fontSize: 13.5 }}>
-            🔴 Pickup requested now — our team has been notified.
-          </div>
-        )}
-        {record.status === "ready" && (
-          <ReturnPreferencePicker key={record.public_request_number} requestNumber={record.public_request_number} phone={creds.phone} current={record.return_method} />
+        {editing && (
+          <>
+            <EditProfile account={account} token={token} onDone={onUpdated} />
+            <div style={card}>
+              <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Change password or PIN</div>
+              <PasswordForm token={token} phoneIsPassword={account.phone_is_password} onDone={onUpdated} />
+            </div>
+          </>
         )}
 
-        <div style={{ ...card, textAlign: "center", border: "none", color: "#fff", background: record.status === "cancelled" ? "#B23131" : record.status === "completed" ? "#0C7A3D" : `linear-gradient(135deg, ${C.bright}, ${C.navy})` }}>
-          <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", opacity: 0.8 }}>Current status</div>
-          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{statusLabel}</div>
-        </div>
-
-        <div style={card}>
-          <div style={{ fontWeight: 800, color: C.navy, marginBottom: 12 }}>Progress</div>
+        <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+          <button onClick={() => setShowTracking((v) => !v)} aria-expanded={showTracking} style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: 10, padding: 18, background: "none", border: "none", cursor: "pointer" }}>
+            <span style={{ fontWeight: 800, fontSize: 16, color: C.navy }}>Tracking</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Badge status={record.status} />
+              <ChevronDown size={18} color="#8792A8" style={{ transform: showTracking ? "rotate(180deg)" : "none", transition: "transform .2s" }} />
+            </span>
+          </button>
+          {showTracking && (
+            <div className="nyota-fade-in" style={{ padding: "0 18px 18px" }}>
+              <div style={{ textAlign: "center", color: "#fff", borderRadius: 14, padding: 16, marginBottom: 16, background: record.status === "cancelled" ? "#B23131" : record.status === "completed" ? "#0C7A3D" : `linear-gradient(135deg, ${C.bright}, ${C.navy})` }}>
+                <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", opacity: 0.8 }}>Current status</div>
+                <div style={{ fontSize: 24, fontWeight: 800, marginTop: 4, fontFamily: "'Plus Jakarta Sans', sans-serif" }}>{statusLabel}</div>
+              </div>
           {record.status === "cancelled" ? <div style={{ color: "#B23131", fontWeight: 700, fontSize: 13.5 }}>This request was cancelled.</div> : STATUS_FLOW.map((s, i) => {
             const at = record.timeline?.find((h) => h.status === s.key)?.created_at;
             return (
@@ -234,7 +276,18 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
             );
           })}
           {record.status === "completed" && <Button variant="primary" full onClick={() => setShowReview(true)} style={{ marginTop: 10 }}><Star size={16} /> Leave a Review</Button>}
+            </div>
+          )}
         </div>
+
+        {record.pickup_now && !["completed", "cancelled"].includes(record.status) && (
+          <div style={{ textAlign: "center", marginBottom: 14, background: "#FCE8E8", color: "#B23131", padding: 12, borderRadius: 12, fontWeight: 700, fontSize: 13.5 }}>
+            🔴 Pickup requested now — our team has been notified.
+          </div>
+        )}
+        {record.status === "ready" && (
+          <ReturnPreferencePicker key={record.public_request_number} requestNumber={record.public_request_number} phone={account.phone} current={record.return_method} />
+        )}
 
         <div style={card}>
           <div style={{ fontWeight: 800, color: C.navy, marginBottom: 6 }}>Details</div>
@@ -247,6 +300,8 @@ function Portal({ record, requests, creds, onSelect, onLogOut, onUpdated, waHref
 
         <div style={{ ...card, display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
           <RequestQR requestNumber={record.public_request_number} />
+          <Button variant="secondary" full disabled={downloading} onClick={share}><Share2 size={16} /> Share {paid ? "Receipt" : "Ticket"}</Button>
+          {shareNote && <div role="status" style={{ fontSize: 12.5, color: "#4A5578", textAlign: "center" }}>{shareNote}</div>}
           <Button variant="primary" full disabled={!paid || downloading} onClick={() => download("receipt")}><Download size={16} /> Download Receipt</Button>
           {!paid && (
             <>
@@ -297,33 +352,67 @@ function HistoryView({ requests, onBack, onOpen }) {
   );
 }
 
-function EditProfile({ record, creds, onDone, onCancel }) {
-  const [name, setName] = useState(record.customer_name);
-  const [phone, setPhone] = useState(creds.phone);
+function EditProfile({ account, token, onDone }) {
+  const [form, setForm] = useState({ username: account.username, name: account.name, phone: account.phone, email: account.email || "", current: "" });
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const set = (key) => (e) => { setForm((f) => ({ ...f, [key]: e.target.value })); setMessage(""); };
 
   async function save(e) {
     e.preventDefault();
     setBusy(true);
-    setError("");
-    const { data, error: rpcError } = await supabase.rpc("customer_update_profile", {
-      p_identifier: creds.id, p_phone: creds.phone, p_new_name: name, p_new_phone: phone,
+    setMessage("");
+    const { data, error } = await supabase.rpc("customer_save_profile", {
+      p_token: token, p_current: form.current, p_username: form.username, p_name: form.name, p_phone: form.phone, p_email: form.email,
     });
     setBusy(false);
-    if (rpcError || data !== "ok") { setError(rpcError ? "Couldn't save. Please try again." : data); return; }
-    onDone(name.trim(), phone.trim());
+    if (error || data !== "ok") { setMessage(error ? "Couldn't save. Please try again." : data); return; }
+    setForm((f) => ({ ...f, current: "" }));
+    setMessage("ok");
+    onDone();
   }
 
   return (
     <form onSubmit={save} style={card}>
-      <Field label="Your name" required><TextInput value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <Field label="Phone number" required hint="This also becomes your new password"><TextInput value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" /></Field>
-      {error && <div style={{ color: "#B23131", fontSize: 13, marginBottom: 10 }}>{error}</div>}
-      <div style={{ display: "flex", gap: 8 }}>
-        <Button type="submit" variant="primary" disabled={busy} style={{ flex: 1 }}>{busy ? "Saving…" : "Save"}</Button>
-        <Button variant="subtle" onClick={onCancel}>Cancel</Button>
-      </div>
+      <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Your details</div>
+      <Field label="Username" required hint="Yours alone. You can sign in with it."><TextInput value={form.username} onChange={set("username")} autoComplete="username" /></Field>
+      <Field label="Your name" required><TextInput value={form.name} onChange={set("name")} /></Field>
+      <Field label="Phone number" required><TextInput value={form.phone} onChange={set("phone")} inputMode="tel" /></Field>
+      <Field label="Email" hint="Optional"><TextInput type="email" value={form.email} onChange={set("email")} /></Field>
+      <Field label="Current password" required><PasswordInput value={form.current} onChange={set("current")} autoComplete="current-password" /></Field>
+      {message && <div role="status" style={{ color: message === "ok" ? "#0C7A3D" : "#B23131", fontSize: 13, marginBottom: 10 }}>{message === "ok" ? "✓ Saved" : message}</div>}
+      <Button type="submit" variant="primary" full disabled={busy || !form.current}>{busy ? "Saving…" : "Save details"}</Button>
+    </form>
+  );
+}
+
+function PasswordForm({ token, skipCurrent, phoneIsPassword, onDone }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function save(e) {
+    e.preventDefault();
+    if (next !== again) { setMessage("The two new passwords don't match."); return; }
+    setBusy(true);
+    setMessage("");
+    const { data, error } = await supabase.rpc("customer_set_password", { p_token: token, p_current: current, p_new: next });
+    setBusy(false);
+    if (error || data !== "ok") { setMessage(error ? "Couldn't save. Please try again." : data); return; }
+    setCurrent(""); setNext(""); setAgain("");
+    setMessage("ok");
+    onDone();
+  }
+
+  return (
+    <form onSubmit={save}>
+      {!skipCurrent && <Field label="Current password" required hint={phoneIsPassword ? "This is your phone number" : undefined}><PasswordInput value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></Field>}
+      <Field label="New password or PIN" required hint="At least 4 characters"><PasswordInput value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" /></Field>
+      <Field label="Type it again" required><PasswordInput value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" /></Field>
+      {message && <div role="status" style={{ color: message === "ok" ? "#0C7A3D" : "#B23131", fontSize: 13, marginBottom: 10 }}>{message === "ok" ? "✓ Password changed" : message}</div>}
+      <Button type="submit" variant="primary" full disabled={busy || !next || !again}>{busy ? "Saving…" : "Change password"}</Button>
     </form>
   );
 }

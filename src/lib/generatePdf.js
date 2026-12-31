@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
-import { fmtDate, STATUS_LABEL } from "./constants";
+import { BRAND, fmtDate, STATUS_LABEL } from "./constants";
 import { trackingUrl } from "../components/RequestQR";
 
 // Converts /logo-lockup.png into a data URL jsPDF can embed. Falls back to
@@ -23,6 +23,31 @@ async function loadLogoDataUrl() {
 }
 
 export async function downloadTicketPdf(req, kind = "ticket") {
+  const doc = await buildTicketPdf(req, kind);
+  doc.save(`${req.public_request_number}-${kind}.pdf`);
+}
+
+// Opens the phone's share sheet with the PDF. Falls back to sharing or copying
+// the tracking link where files can't be shared. Returns a message to show.
+export async function shareTicketPdf(req, kind = "ticket") {
+  const doc = await buildTicketPdf(req, kind);
+  const name = `${req.public_request_number}-${kind}.pdf`;
+  const file = new File([doc.output("blob")], name, { type: "application/pdf" });
+  const url = trackingUrl(req.public_request_number);
+  const title = `${BRAND} ${kind} ${req.public_request_number}`;
+  try {
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title }); return ""; }
+    if (navigator.share) { await navigator.share({ title, url }); return ""; }
+    await navigator.clipboard.writeText(url);
+    return "Link copied. Paste it anywhere to share.";
+  } catch (e) {
+    if (e?.name === "AbortError") return ""; // they closed the share sheet
+    doc.save(name);
+    return "Sharing isn't available here, so the PDF was downloaded instead.";
+  }
+}
+
+async function buildTicketPdf(req, kind) {
   const [logoDataUrl, qrDataUrl] = await Promise.all([
     loadLogoDataUrl(),
     QRCode.toDataURL(trackingUrl(req.public_request_number), { width: 220, margin: 2, color: { dark: "#102A72", light: "#FFFFFF" } }),
@@ -96,5 +121,5 @@ export async function downloadTicketPdf(req, kind = "ticket") {
   y += 24;
   doc.text(`${phonePrefix}Kisii, Nyanchwa, near Kisii Eye Hospital`, pageWidth / 2, y, { align: "center" });
 
-  doc.save(`${req.public_request_number}-${kind}.pdf`);
+  return doc;
 }
