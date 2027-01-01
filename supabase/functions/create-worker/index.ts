@@ -53,8 +53,8 @@ serve(async (req) => {
     if (userErr || !user) return json({ error: "Not authenticated" }, 401);
 
     // Confirm the caller is an admin before doing anything privileged.
-    const { data: callerProfile } = await callerClient.from("profiles").select("role, full_name").eq("id", user.id).single();
-    if (!callerProfile || callerProfile.role !== "admin") {
+    const { data: callerProfile } = await callerClient.from("profiles").select("role, full_name, is_active").eq("id", user.id).single();
+    if (!callerProfile || callerProfile.role !== "admin" || !callerProfile.is_active) {
       return json({ error: "Only admins can manage staff accounts" }, 403);
     }
 
@@ -100,7 +100,10 @@ serve(async (req) => {
       role,
       is_active: true,
     });
-    if (profileErr) return json({ error: profileErr.message }, 400);
+    if (profileErr) {
+      await adminClient.auth.admin.deleteUser(created.user.id);
+      return json({ error: profileErr.message }, 400);
+    }
 
     await adminClient.from("activity_logs").insert({
       actor_id: user.id,

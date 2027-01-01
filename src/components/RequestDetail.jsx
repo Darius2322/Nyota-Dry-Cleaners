@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, SlidersHorizontal, History, MapPin, KeyRound } from "lucide-react";
+import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, History, MapPin, Settings } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
+import { CustomerSettings } from "./Customers";
 
 const TABS = [
   ["overview", "Overview", LayoutList], ["items", "Items", Shirt], ["logistics", "Pickup", Truck],
-  ["manage", "Manage", SlidersHorizontal], ["history", "History", History],
+  ["history", "History", History],
 ];
 const RETURN_LABELS = { customer_pickup: "Customer will pick up", delivery: "Deliver to customer", send_someone: "Someone else will collect" };
 
@@ -23,42 +24,6 @@ function Rows({ rows }) {
   );
 }
 
-// The customer's tracking sign-in, with the admin password reset.
-function CustomerSignIn({ requestId }) {
-  const [account, setAccount] = useState(null);
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase.rpc("admin_customer_account", { p_request_id: requestId });
-    setAccount(data);
-  }, [requestId]);
-  useEffect(() => { load(); }, [load]);
-
-  if (!account) return null;
-
-  async function reset() {
-    if (!window.confirm(`Reset the password for ${account.username} to Kings@001?`)) return;
-    setBusy(true);
-    const { data, error } = await supabase.rpc("admin_reset_customer_password", { p_request_id: requestId });
-    setBusy(false);
-    setMessage(error ? error.message : data === "ok" ? "✓ Password is now Kings@001. They must change it when they sign in." : data);
-    load();
-  }
-
-  return (
-    <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 16, marginTop: 14 }}>
-      <div style={{ fontWeight: 800, color: C.navy, marginBottom: 6 }}>Customer sign-in</div>
-      <div style={{ fontSize: 13.5, color: C.navy, marginBottom: 4 }}>Username: <strong>{account.username}</strong></div>
-      <div style={{ fontSize: 12.5, color: "#8792A8", marginBottom: 12 }}>
-        {account.must_change ? "Reset, waiting for them to choose a new password." : account.phone_is_password ? "Password: their phone number." : "They set their own password."}
-      </div>
-      <Button variant="secondary" full disabled={busy} onClick={reset}><KeyRound size={16} /> Reset password</Button>
-      {message && <div role="status" style={{ fontSize: 13, color: "#4A5578", marginTop: 10 }}>{message}</div>}
-    </div>
-  );
-}
-
 // Full-page view of one request, opened from any request card in the admin.
 export function RequestDetail({ id, profile, onBack }) {
   const [r, setR] = useState(null);
@@ -67,6 +32,7 @@ export function RequestDetail({ id, profile, onBack }) {
   const [history, setHistory] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [tab, setTab] = useState("overview");
+  const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [amount, setAmount] = useState(null); // null until the admin types
@@ -116,26 +82,62 @@ export function RequestDetail({ id, profile, onBack }) {
 
   return (
     <Section style={{ padding: "16px 16px 48px", background: C.paleBlue, minHeight: "100%" }}>
-      <div className="nyota-fade-in" style={{ maxWidth: 720, margin: "0 auto" }}>
+      <div className="nyota-fade-in" style={{ maxWidth: 960, margin: "0 auto" }}>
         {back}
-        <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 18, padding: 18, textAlign: "center", marginBottom: 14 }}>
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 10 }}><Avatar name={r.customer_name} size={72} /></div>
-          <div style={{ fontWeight: 800, fontSize: 20, color: C.navy }}>{r.customer_name}</div>
-          <div style={{ fontSize: 13, color: "#8792A8", marginTop: 2 }}>{r.phone_display}</div>
-          <button onClick={async () => { try { await navigator.clipboard.writeText(r.public_request_number); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, background: C.paleBlue, border: "none", borderRadius: 999, padding: "6px 12px", cursor: "pointer", fontWeight: 700, fontSize: 13, color: C.royal }}>
-            {copied ? <Check size={13} /> : <Copy size={13} />} {r.public_request_number}
-          </button>
-          <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10, flexWrap: "wrap" }}>
-            <Badge status={r.status} />
-            <span style={{ fontSize: 12.5, fontWeight: 700, padding: "5px 12px", borderRadius: 999, background: paid ? "#E4F9EC" : "#FFF6D8", color: paid ? "#0C7A3D" : "#8A6D00" }}>{paid ? "Paid" : "Unpaid"}</span>
-            {r.pickup_now && !["completed", "cancelled"].includes(r.status) && <span style={{ fontSize: 12.5, fontWeight: 800, padding: "5px 12px", borderRadius: 999, background: "#FCE8E8", color: "#B23131" }}>🔴 Pickup now</span>}
+        <div className="req-head">
+          <div className="req-card">
+            <Avatar name={r.customer_name} size={64} />
+            <div style={{ fontWeight: 800, fontSize: 18, color: C.navy, marginTop: 10, overflowWrap: "anywhere" }}>{r.customer_name}</div>
+            <div style={{ fontSize: 13, color: "#8792A8" }}>{r.phone_display}</div>
+            <button onClick={async () => { try { await navigator.clipboard.writeText(r.public_request_number); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }} style={{ display: "inline-flex", alignItems: "center", gap: 5, marginTop: 8, background: C.paleBlue, border: "none", borderRadius: 999, padding: "5px 9px", cursor: "pointer", fontWeight: 700, fontSize: 11.5, color: C.royal, maxWidth: "100%", textAlign: "left" }}>
+              {copied ? <Check size={12} style={{ flexShrink: 0 }} /> : <Copy size={12} style={{ flexShrink: 0 }} />} <span style={{ overflowWrap: "anywhere" }}>{r.public_request_number}</span>
+            </button>
+            <div style={{ display: "flex", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+              <Badge status={r.status} />
+              <span style={{ fontSize: 12, fontWeight: 700, padding: "5px 10px", borderRadius: 999, background: paid ? "#E4F9EC" : "#FFF6D8", color: paid ? "#0C7A3D" : "#8A6D00" }}>{paid ? "Paid" : "Unpaid"}</span>
+              {r.pickup_now && !["completed", "cancelled"].includes(r.status) && <span style={{ fontSize: 12, fontWeight: 800, padding: "5px 10px", borderRadius: 999, background: "#FCE8E8", color: "#B23131" }}>🔴 Pickup now</span>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 14 }}>
+              <Button variant="primary" full onClick={() => window.open(`tel:+${wa}`)} style={{ padding: "9px 8px", fontSize: 13 }}><Phone size={14} /> Call</Button>
+              <Button variant="whatsapp" full onClick={() => window.open(`https://wa.me/${wa}`, "_blank")} style={{ padding: "9px 8px", fontSize: 13 }}><MessageCircle size={14} /> WhatsApp</Button>
+              <Button variant="secondary" full onClick={() => window.open(`https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${r.customer_name}, your King's Dry Cleaners request ${r.public_request_number} — track it here: ${trackLink}`)}`, "_blank")} style={{ padding: "7px 8px", fontSize: 13 }}><Send size={14} /> Send link</Button>
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 14 }}>
-            <Button variant="primary" onClick={() => window.open(`tel:+${wa}`)} style={{ padding: "9px 14px", fontSize: 13 }}><Phone size={14} /> Call</Button>
-            <Button variant="whatsapp" onClick={() => window.open(`https://wa.me/${wa}`, "_blank")} style={{ padding: "9px 14px", fontSize: 13 }}><MessageCircle size={14} /> WhatsApp</Button>
-            <Button variant="secondary" onClick={() => window.open(`https://wa.me/${wa}?text=${encodeURIComponent(`Hello ${r.customer_name}, your King's Dry Cleaners request ${r.public_request_number} — track it here: ${trackLink}`)}`, "_blank")} style={{ padding: "7px 14px", fontSize: 13 }}><Send size={14} /> Send link</Button>
+          <div className="req-card">
+            <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Manage</div>
+              <Field label="Status">
+                <Select value={r.status} onChange={(e) => change({ status: e.target.value }, "request_status_changed", { status: e.target.value })}>
+                  {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </Select>
+              </Field>
+              <Field label="Assigned worker">
+                <Select value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(e.target.value)}>
+                  <option value="">Unassigned</option>
+                  {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}</option>)}
+                </Select>
+              </Field>
+              <Field label="Amount (KES)">
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <TextInput style={{ flex: "1 1 90px", width: "auto" }} type="number" min="0" inputMode="numeric" value={amount ?? r.amount ?? ""} onChange={(e) => setAmount(e.target.value)} />
+                  <Button variant="secondary" disabled={amount === null} onClick={async () => { const value = amount === "" ? null : Number(amount); if (await change({ amount: value }, "amount_set", { amount: value })) setAmount(null); }}>Save</Button>
+                </div>
+              </Field>
+              <Button variant={paid ? "secondary" : "primary"} full onClick={() => change({ payment_status: paid ? "unpaid" : "paid" }, paid ? "payment_marked_unpaid" : "payment_marked_paid")}>
+                {paid ? "✓ Paid — Undo" : "Mark Paid"}
+              </Button>
+              {error && <div style={{ color: "#B23131", fontSize: 13, marginTop: 10 }}>Not saved: {error}</div>}
+            {profile.role === "admin" && r.customer_id && (
+              <Button variant={showSettings ? "primary" : "subtle"} full onClick={() => setShowSettings((v) => !v)} style={{ marginTop: 10 }}><Settings size={16} /> Settings</Button>
+            )}
           </div>
         </div>
+        <style>{`
+          .req-head { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 10px; margin-bottom: 14px; align-items: start; }
+          .req-card { background: #fff; border: 1px solid #E7ECF6; border-radius: 18px; padding: 14px; min-width: 0; }
+          .req-card select, .req-card input { min-width: 0; max-width: 100%; }
+          @media (min-width: 700px) { .req-head { gap: 14px; } .req-card { padding: 18px; } }
+        `}</style>
+        {showSettings && r.customer_id && <CustomerSettings accountId={r.customer_id} onChanged={load} />}
 
         <div role="tablist" style={{ display: "grid", gridTemplateColumns: `repeat(${TABS.length}, 1fr)`, gap: 3, background: "#E7ECF6", padding: 4, borderRadius: 14, marginBottom: 14 }}>
           {TABS.map(([key, label, Icon]) => (
@@ -173,32 +175,6 @@ export function RequestDetail({ id, profile, onBack }) {
               )}
             </>
           )}
-          {tab === "manage" && (
-            <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 16 }}>
-              <Field label="Status">
-                <Select value={r.status} onChange={(e) => change({ status: e.target.value }, "request_status_changed", { status: e.target.value })}>
-                  {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                </Select>
-              </Field>
-              <Field label="Assigned worker">
-                <Select value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(e.target.value)}>
-                  <option value="">Unassigned</option>
-                  {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}</option>)}
-                </Select>
-              </Field>
-              <Field label="Amount (KES)">
-                <div style={{ display: "flex", gap: 8 }}>
-                  <TextInput type="number" min="0" inputMode="numeric" value={amount ?? r.amount ?? ""} onChange={(e) => setAmount(e.target.value)} />
-                  <Button variant="secondary" disabled={amount === null} onClick={async () => { const value = amount === "" ? null : Number(amount); if (await change({ amount: value }, "amount_set", { amount: value })) setAmount(null); }}>Save</Button>
-                </div>
-              </Field>
-              <Button variant={paid ? "secondary" : "primary"} full onClick={() => change({ payment_status: paid ? "unpaid" : "paid" }, paid ? "payment_marked_unpaid" : "payment_marked_paid")}>
-                {paid ? "✓ Paid — Undo" : "Mark Paid"}
-              </Button>
-              {error && <div style={{ color: "#B23131", fontSize: 13, marginTop: 10 }}>Not saved: {error}</div>}
-            </div>
-          )}
-          {tab === "manage" && profile.role === "admin" && <CustomerSignIn requestId={id} />}
           {tab === "history" && (history.length === 0 ? <EmptyState title="No history yet" /> : (
             <Rows rows={history.map((h, i) => [`${i + 1}. ${STATUS_LABEL[h.status] || h.status}`, `${fmtDate(h.created_at)} · ${fmtDateTime(h.created_at).split(", ").pop()} · ${h.changed_by_label || "system"}`])} />
           ))}

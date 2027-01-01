@@ -2,8 +2,8 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
-  Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X, Bell,
-  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet,
+  Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet, Contact, BarChart3, ArrowUpDown, Link as LinkIcon,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
@@ -13,12 +13,19 @@ import { RequestDetail } from "../components/RequestDetail";
 import { PaymentsTab } from "../components/Payments";
 import { Logo } from "../components/Layout";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
+import { CustomersTab, CustomerProfile } from "../components/Customers";
+import { useNotifications, NotificationBell } from "../components/Notifications";
+import { AnalyticsTab } from "../components/Analytics";
+import { LinksSettings } from "../components/LinksSettings";
+import { Success } from "../components/Success";
 
 const NAV = [
   ["dashboard", "Dashboard", LayoutDashboard],
   ["requests", "Requests", ClipboardList],
+  ["customers", "Customers", Contact],
   ["pickups", "Pickup & Delivery", Truck],
   ["payments", "Payments", Wallet],
+  ["analytics", "Analytics", BarChart3],
   ["workers", "Workers", Users],
   ["services", "Services", Sparkles],
   ["gallery", "Gallery", ImageIcon],
@@ -55,10 +62,10 @@ export default function AdminDashboard() {
   const [tab, setTab] = useState("dashboard");
   const [params, setParams] = useSearchParams();
   const openRequestId = params.get("request");
+  const openCustomerId = params.get("customer");
   const [requestFilter, setRequestFilter] = useState("all");
   const [pickupSubTab, setPickupSubTab] = useState("pickup");
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
   const [showChangePwd, setShowChangePwd] = useState(false);
   const drawerRef = useRef(null);
@@ -71,18 +78,7 @@ export default function AdminDashboard() {
     }
   }, [loading, session, profile, nav]);
 
-  // Real unread count from the notifications table, kept live via realtime
-  // subscription rather than a manual refresh.
-  useEffect(() => {
-    if (!profile) return;
-    async function loadCount() {
-      const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).eq("is_read", false);
-      setUnreadCount(count || 0);
-    }
-    loadCount();
-    const channel = supabase.channel("admin-notif-badge").on("postgres_changes", { event: "*", schema: "public", table: "notifications" }, loadCount).subscribe();
-    return () => supabase.removeChannel(channel);
-  }, [profile]);
+  const notifications = useNotifications(profile);
 
   useEffect(() => {
     if (!profile) return;
@@ -105,7 +101,9 @@ export default function AdminDashboard() {
   if (loading || !profile) return <Spinner label="Checking your access…" />;
 
   const openRequest = (id) => setParams({ request: id });
-  const goTo = (key) => { setTab(key); if (openRequestId) setParams({}); };
+  const openCustomer = (id) => setParams({ customer: id });
+  const goTo = (key) => { setTab(key); if (openRequestId || openCustomerId) setParams({}); };
+  const goBack = () => (window.history.state?.idx > 0 ? nav(-1) : setParams({}));
 
   const navItems = (closeAfter) => NAV.map(([key, label, Icon]) => (
     <button key={key} onClick={() => { goTo(key); if (key === "requests") setRequestFilter("all"); if (closeAfter) setDrawerOpen(false); }} style={{
@@ -114,9 +112,6 @@ export default function AdminDashboard() {
       color: tab === key ? C.royal : C.navy, fontWeight: 600, fontSize: 13.5, marginBottom: 2, position: "relative",
     }}>
       <Icon size={16} /> <span>{label}</span>
-      {key === "pickups" && unreadCount > 0 && (
-        <span style={{ marginLeft: "auto", background: "#B23131", color: "#fff", fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "1px 7px" }}>{unreadCount}</span>
-      )}
       {key === "feedback" && newFeedbackCount > 0 && (
         <span style={{ marginLeft: "auto", background: "#B23131", color: "#fff", fontSize: 10.5, fontWeight: 800, borderRadius: 999, padding: "1px 7px" }}>{newFeedbackCount}</span>
       )}
@@ -130,12 +125,7 @@ export default function AdminDashboard() {
       <div className="admin-mobile-bar" style={{ display: "none", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderBottom: "1px solid #E7ECF6", background: "#fff", flexShrink: 0, zIndex: 40 }}>
         <div style={{ fontWeight: 800, color: C.navy, fontSize: 15 }}>{profile.role === "admin" ? "Admin" : "Manager"}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {unreadCount > 0 && (
-            <div style={{ position: "relative" }}>
-              <Bell size={18} color={C.royal} />
-              <span style={{ position: "absolute", top: -6, right: -6, background: "#B23131", color: "#fff", fontSize: 9, fontWeight: 800, borderRadius: 999, padding: "1px 5px" }}>{unreadCount}</span>
-            </div>
-          )}
+          <NotificationBell {...notifications} onOpen={openRequest} />
           <button onClick={() => setDrawerOpen(true)} aria-label="Open admin menu" style={{ background: `linear-gradient(135deg, ${C.bright}, ${C.navy})`, border: "none", width: 36, height: 36, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
             <Menu size={18} color="#fff" />
           </button>
@@ -161,10 +151,16 @@ export default function AdminDashboard() {
           </div>
         </aside>
         <div style={{ flex: 1, minWidth: 0, overflowY: "auto" }}>
-          {openRequestId && <RequestDetail key={openRequestId} id={openRequestId} profile={profile} onBack={() => (window.history.state?.idx > 0 ? nav(-1) : setParams({}))} />}
-          {!openRequestId && <>
+          <div className="admin-desk-bar" style={{ display: "flex", justifyContent: "flex-end", padding: "10px 20px 0" }}>
+            <NotificationBell {...notifications} onOpen={openRequest} />
+          </div>
+          {openRequestId && <RequestDetail key={openRequestId} id={openRequestId} profile={profile} onBack={goBack} />}
+          {!openRequestId && openCustomerId && <CustomerProfile key={openCustomerId} id={openCustomerId} onBack={goBack} onOpenRequest={openRequest} />}
+          {!openRequestId && !openCustomerId && <>
           {tab === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
           {tab === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
+          {tab === "customers" && <CustomersTab onOpen={openCustomer} />}
+          {tab === "analytics" && <AnalyticsTab />}
           {tab === "pickups" && <PickupsTab profile={profile} onOpen={openRequest} subTab={pickupSubTab} setSubTab={setPickupSubTab} />}
           {tab === "payments" && <PaymentsTab onOpen={openRequest} />}
           {tab === "workers" && <WorkersTab profile={profile} />}
@@ -204,6 +200,7 @@ export default function AdminDashboard() {
         @media (max-width: 899px) {
           .admin-sidebar { display: none !important; }
           .admin-mobile-bar { display: flex !important; }
+          .admin-desk-bar { display: none !important; }
         }
       `}</style>
       {showChangePwd && <ChangePasswordModal onClose={() => setShowChangePwd(false)} />}
@@ -306,10 +303,52 @@ function RequestRow({ r, onOpen, subtitle }) {
 }
 
 /* ---------------- REQUESTS ---------------- */
+const isUrgent = (r) => r.pickup_now && !["completed", "cancelled"].includes(r.status);
+const stage = (r) => { const i = STATUS_FLOW.findIndex((s) => s.key === r.status); return i < 0 ? 99 : i; };
+const text = (v) => String(v || "");
+const pickupAt = (r) => (isUrgent(r) ? "0" : r.pickup_date ? `${r.pickup_date} ${r.pickup_time || ""}` : "9");
+const REQUEST_SORTS = [
+  ["urgent", "Urgent first", (a, b) => isUrgent(b) - isUrgent(a) || text(b.created_at).localeCompare(text(a.created_at))],
+  ["first", "First come (oldest)", (a, b) => text(a.created_at).localeCompare(text(b.created_at))],
+  ["newest", "Newest first", (a, b) => text(b.created_at).localeCompare(text(a.created_at))],
+  ["pickup", "Pickup time (soonest)", (a, b) => pickupAt(a).localeCompare(pickupAt(b))],
+  ["num_up", "Request number (low to high)", (a, b) => text(a.public_request_number).localeCompare(text(b.public_request_number), undefined, { numeric: true })],
+  ["num_down", "Request number (high to low)", (a, b) => text(b.public_request_number).localeCompare(text(a.public_request_number), undefined, { numeric: true })],
+  ["name_up", "Customer A–Z", (a, b) => text(a.customer_name).localeCompare(text(b.customer_name))],
+  ["name_down", "Customer Z–A", (a, b) => text(b.customer_name).localeCompare(text(a.customer_name))],
+  ["stage", "Status (new to done)", (a, b) => stage(a) - stage(b)],
+  ["unpaid", "Unpaid first", (a, b) => (a.payment_status === "paid") - (b.payment_status === "paid")],
+  ["amount_up", "Amount (low to high)", (a, b) => Number(a.amount || 0) - Number(b.amount || 0)],
+  ["amount_down", "Amount (high to low)", (a, b) => Number(b.amount || 0) - Number(a.amount || 0)],
+];
+
+function SortMenu({ value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const label = REQUEST_SORTS.find(([k]) => k === value)[1];
+  return (
+    <div style={{ position: "relative" }}>
+      <Button variant="secondary" onClick={() => setOpen((v) => !v)} style={{ padding: "10px 14px", fontSize: 13 }}><ArrowUpDown size={15} /> Sort: {label}</Button>
+      {open && (
+        <>
+          <div role="presentation" onClick={() => setOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 60 }} />
+          <div role="menu" className="nyota-fade-in" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 61, width: 250, maxHeight: 330, overflowY: "auto", background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, boxShadow: "0 14px 36px rgba(16,42,114,0.18)", padding: 6 }}>
+            {REQUEST_SORTS.map(([key, name]) => (
+              <button key={key} role="menuitemradio" aria-checked={key === value} onClick={() => { onChange(key); setOpen(false); }} style={{ display: "flex", width: "100%", justifyContent: "space-between", alignItems: "center", gap: 8, textAlign: "left", border: "none", borderRadius: 8, padding: "10px 12px", cursor: "pointer", fontSize: 13, fontWeight: 600, background: key === value ? C.paleBlue : "#fff", color: key === value ? C.royal : C.navy }}>
+                {name}{key === value && <Check size={14} />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function RequestsTab({ filter, setFilter, onOpen }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState("urgent");
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("service_requests").select("*, services(name)").order("created_at", { ascending: false });
@@ -329,14 +368,7 @@ function RequestsTab({ filter, setFilter, onOpen }) {
       if (q && !`${r.customer_name} ${r.phone_display} ${r.public_request_number}`.toLowerCase().includes(q.toLowerCase())) return false;
       return true;
     })
-    // Active "Pick Now" requests always float to the top so they can't get
-    // lost among normally-scheduled pickups.
-    .sort((a, b) => {
-      const aUrgent = a.pickup_now && a.status !== "completed" && a.status !== "cancelled";
-      const bUrgent = b.pickup_now && b.status !== "completed" && b.status !== "cancelled";
-      if (aUrgent !== bUrgent) return aUrgent ? -1 : 1;
-      return 0;
-    });
+    .sort(REQUEST_SORTS.find(([k]) => k === sort)[2]);
 
   if (loading) return <Spinner />;
 
@@ -349,6 +381,7 @@ function RequestsTab({ filter, setFilter, onOpen }) {
           <option value="all">All Statuses</option>
           {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
         </Select>
+        <SortMenu value={sort} onChange={setSort} />
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filtered.length === 0 && <EmptyState title="No requests match this view" />}
@@ -543,6 +576,27 @@ async function callWorkerFunction(payload) {
   return body;
 }
 
+// Default staff password (set in Business Profile → Links) or one typed by the admin.
+function PasswordChoice({ value, onChange }) {
+  const [fallback, setFallback] = useState("");
+  const [custom, setCustom] = useState(false);
+  useEffect(() => {
+    supabase.from("app_settings").select("value").eq("key", "staff_default_password").single().then(({ data }) => {
+      if (data?.value) { setFallback(data.value); onChange(data.value); } else setCustom(true);
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (own) => { setCustom(own); onChange(own ? "" : fallback); };
+  return (
+    <Field label="Password" required hint="At least 8 characters. Share it with the worker.">
+      <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+        <Button variant={custom ? "subtle" : "primary"} disabled={!fallback} onClick={() => pick(false)} style={{ flex: 1, padding: "9px 6px", fontSize: 13 }}>Use default</Button>
+        <Button variant={custom ? "primary" : "subtle"} onClick={() => pick(true)} style={{ flex: 1, padding: "9px 6px", fontSize: 13 }}>Type my own</Button>
+      </div>
+      <TextInput value={value} readOnly={!custom} onChange={(e) => onChange(e.target.value)} placeholder="Password" />
+    </Field>
+  );
+}
+
 function AddWorkerModal({ onClose, onCreated }) {
   const [form, setForm] = useState({ full_name: "", email: "", phone: "", role: "worker", temp_password: "" });
   const [busy, setBusy] = useState(false);
@@ -567,7 +621,7 @@ function AddWorkerModal({ onClose, onCreated }) {
         role: form.role,
         temp_password: form.temp_password,
       });
-      onCreated();
+      onCreated(form);
       onClose();
     } catch (e2) {
       setErr(e2.message);
@@ -591,9 +645,7 @@ function AddWorkerModal({ onClose, onCreated }) {
               <option value="manager">Manager</option>
             </Select>
           </Field>
-          <Field label="Temporary password" required hint="At least 8 characters — share it with the worker to log in. They can change it after logging in.">
-            <TextInput value={form.temp_password} onChange={(e) => set("temp_password", e.target.value)} />
-          </Field>
+          <PasswordChoice value={form.temp_password} onChange={(v) => set("temp_password", v)} />
         </div>
         <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
           <Button type="button" variant="secondary" full onClick={onClose} disabled={busy}>Cancel</Button>
@@ -616,7 +668,7 @@ function ResetPasswordModal({ worker, onClose, onDone }) {
     setBusy(true);
     try {
       await callWorkerFunction({ action: "reset_password", worker_id: worker.id, temp_password: pwd });
-      onDone();
+      onDone(pwd);
       onClose();
     } catch (e2) {
       setErr(e2.message);
@@ -631,9 +683,7 @@ function ResetPasswordModal({ worker, onClose, onDone }) {
         <H2>Reset Password</H2>
         <div style={{ fontSize: 13, color: "#6B7695", marginBottom: 14 }}>Set a new temporary password for {worker.full_name}. Share it with them directly — they should change it after logging in.</div>
         {err && <div style={{ background: "#FCE8E8", color: "#B23131", padding: 10, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
-        <Field label="New temporary password" required hint="At least 8 characters">
-          <TextInput value={pwd} onChange={(e) => setPwd(e.target.value)} />
-        </Field>
+        <PasswordChoice value={pwd} onChange={setPwd} />
         <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
           <Button type="button" variant="secondary" full onClick={onClose} disabled={busy}>Cancel</Button>
           <Button type="submit" variant="primary" full disabled={busy}>{busy ? "Resetting…" : "Reset Password"}</Button>
@@ -664,6 +714,7 @@ function WorkersTab({ profile }) {
   const [showAdd, setShowAdd] = useState(false);
   const [confirmTarget, setConfirmTarget] = useState(null); // { worker, action: 'pause'|'reactivate' }
   const [resetTarget, setResetTarget] = useState(null); // worker
+  const [success, setSuccess] = useState(null);
   const [busyId, setBusyId] = useState(null);
 
   const load = useCallback(async () => {
@@ -716,8 +767,9 @@ function WorkersTab({ profile }) {
           ))}
         </div>
       )}
-      {showAdd && <AddWorkerModal onClose={() => setShowAdd(false)} onCreated={load} />}
-      {resetTarget && <ResetPasswordModal worker={resetTarget} onClose={() => setResetTarget(null)} onDone={load} />}
+      {showAdd && <AddWorkerModal onClose={() => setShowAdd(false)} onCreated={(w) => { load(); setSuccess({ title: "Worker added", detail: `${w.full_name.trim()} can sign in at ${window.location.origin}/staff\n${w.email.trim()}\nPassword: ${w.temp_password}` }); }} />}
+      {success && <Success {...success} onDone={() => setSuccess(null)} />}
+      {resetTarget && <ResetPasswordModal worker={resetTarget} onClose={() => setResetTarget(null)} onDone={(password) => { load(); setSuccess({ title: "Password reset", detail: `${resetTarget.full_name}: ${password}` }); }} />}
       {confirmTarget && (
         <ConfirmDialog
           title={confirmTarget.action === "pause" ? "Pause Worker?" : "Reactivate Worker?"}
@@ -1166,6 +1218,7 @@ const SETTINGS_SECTIONS = [
     fields: [["phone", "Phone"], ["whatsapp_number", "WhatsApp number (07.. or 2547..)"], ["email", "Email"]] },
   { key: "hours", label: "Hours", icon: Clock, anim: "sp-turn", intro: "When customers can reach you." },
   { key: "social", label: "Social", icon: Share2, anim: "sp-pulse", intro: "Leave a box blank to hide that icon on the site." },
+  { key: "links", label: "Links", icon: LinkIcon, anim: "sp-pop", intro: "Your app's links and the default passwords." },
 ];
 
 function SettingsTab() {
@@ -1238,6 +1291,8 @@ function SettingsTab() {
             <div style={{ fontSize: 13, color: "#6B7695" }}>{current.intro}</div>
           </div>
 
+          {section === "links" && <LinksSettings />}
+
           {current.fields?.map(([k, label]) => (
             <Field label={label} key={k}>
               <TextInput value={settings[k] || ""} onChange={(e) => setSettings((s) => ({ ...s, [k]: e.target.value }))} />
@@ -1278,15 +1333,15 @@ function SettingsTab() {
           ))}
 
           {state && state !== "saving" && state !== "saved" && <div style={{ color: "#B23131", fontSize: 13, marginBottom: 10 }}>Not saved: {state}</div>}
-          <Button variant="primary" full disabled={state === "saving"} onClick={save} style={state === "saved" ? { background: "#0C7A3D" } : undefined}>
+          {section !== "links" && <Button variant="primary" full disabled={state === "saving"} onClick={save} style={state === "saved" ? { background: "#0C7A3D" } : undefined}>
             {state === "saving" ? <><Loader2 size={16} className="spin" /> Saving…</>
               : state === "saved" ? <span className="sp-done"><Check size={16} /> {current.label} saved</span>
               : <><Icon size={16} /> Save {current.label}</>}
-          </Button>
+          </Button>}
         </div>
       </div>
       <style>{`
-        .sp-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: #EEF2F7; padding: 4px; border-radius: 14px; margin-bottom: 18px; }
+        .sp-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: #EEF2F7; padding: 4px; border-radius: 14px; margin-bottom: 18px; }
         .sp-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border: none; border-radius: 11px; background: transparent; color: #6B7695; font: 700 12px 'Inter', sans-serif; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
         .sp-tab[aria-selected="true"] { background: #fff; color: #0638B8; box-shadow: 0 3px 10px rgba(16,42,114,0.12); }
         .sp-panel { animation: sp-in .3s ease both; }

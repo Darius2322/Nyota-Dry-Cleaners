@@ -6,6 +6,7 @@ import { C, BRAND, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, KENYA_COUNTIES, norm
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button, Chip, Field, TextInput, TextArea, Select, SearchableSelect, Section, Eyebrow, H2, Spinner } from "../components/UI";
 import { SERVICES as SERVICE_ICONS } from "./Services";
+import { readSaved, writeSaved, customerToken, pickDetails, usable } from "../lib/savedDetails";
 
 const STEP_LABELS = ["Service", "Details", "Fulfillment", "Contact", "Review"];
 
@@ -100,8 +101,34 @@ export default function Booking() {
       collectorPhone: "",
       collectorRelationship: "",
       collectorNote: "",
+      ...usable(readSaved()),
+      saveDetails: !!readSaved(),
     };
   });
+  const [hasSaved, setHasSaved] = useState(() => !!readSaved());
+
+  // Signed in on the Track page? Their saved details follow them to this phone.
+  useEffect(() => {
+    const token = customerToken();
+    if (!token || readSaved()) return;
+    supabase.rpc("customer_saved_details", { p_token: token }).then(({ data: details }) => {
+      if (!details) return;
+      setHasSaved(true);
+      setData((d) => {
+        // never overwrite something they have already typed
+        const blank = Object.fromEntries(Object.entries(usable(details)).filter(([k]) => !d[k] || k === "fulfillment"));
+        return { ...d, ...blank, saveDetails: true };
+      });
+    });
+  }, []);
+
+  function forgetSaved() {
+    writeSaved(null);
+    setHasSaved(false);
+    const token = customerToken();
+    if (token) supabase.rpc("customer_save_details", { p_token: token, p_details: null }).then(() => {});
+    setData((d) => ({ ...d, saveDetails: false, name: "", phone: "", email: "", fulfillment: "dropoff", pickupCounty: "", pickupConstituency: "", pickupWard: "", pickupArea: "", pickupLocation: "", pickupDirections: "", pickupLat: null, pickupLng: null, pickupAccuracy: null }));
+  }
 
   // Generated once per booking attempt and sent with the submission so a
   // retry (network blip, double-tap) can never create a duplicate request —
@@ -249,6 +276,13 @@ export default function Booking() {
       const inserted = rows && rows[0];
       if (!inserted) throw new Error("No request returned from submission.");
 
+      if (data.saveDetails) {
+        const details = pickDetails(data);
+        writeSaved(details);
+        // also kept on their account; the booking still stands if this fails
+        await supabase.rpc("remember_booking", { p_request_number: inserted.public_request_number, p_phone: data.phone.trim(), p_details: details });
+      }
+
       sessionStorage.removeItem(DRAFT_KEY);
       sessionStorage.removeItem(DRAFT_KEY + "-submission-id");
       nav(`/confirmation/${inserted.public_request_number}`, {
@@ -284,6 +318,18 @@ export default function Booking() {
         <Eyebrow>Book a Service</Eyebrow>
         <H2>Let's get your laundry sorted</H2>
         <StepProgress step={step} />
+
+        {hasSaved && step < 4 && (
+          <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 12, padding: 12, marginBottom: 18, fontSize: 13, color: "#0C5C31" }}>
+            <b>Your saved details are filled in.</b> Just tap Continue, or change anything.
+            <div style={{ display: "flex", gap: 14, marginTop: 8 }}>
+              {data.serviceSlug && [["Change address", 2], ["Change name or phone", 3]].map(([label, to]) => (
+                <button key={to} type="button" onClick={() => setStep(to)} style={{ background: "none", border: "none", padding: 0, fontWeight: 700, color: C.royal, cursor: "pointer", fontSize: 13 }}>{label}</button>
+              ))}
+              <button type="button" onClick={forgetSaved} style={{ background: "none", border: "none", padding: 0, fontWeight: 700, color: "#B23131", cursor: "pointer", fontSize: 13 }}>Forget them</button>
+            </div>
+          </div>
+        )}
 
         {step === 0 && (
           <div>
@@ -473,6 +519,11 @@ export default function Booking() {
               <TextInput value={data.phone} onChange={(e) => set("phone", e.target.value)} placeholder="07XX XXX XXX" />
             </Field>
             <Field label="Email" hint="Optional"><TextInput type="email" value={data.email} onChange={(e) => set("email", e.target.value)} placeholder="you@example.com" /></Field>
+
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", background: C.paleBlue, borderRadius: 12, padding: 14, fontSize: 13.5, color: C.navy }}>
+              <input type="checkbox" checked={!!data.saveDetails} onChange={(e) => set("saveDetails", e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+              <span><b>Save my details for next time</b><br /><span style={{ fontSize: 12.5, color: "#6B7695" }}>Name, phone and pickup address, so you don't have to type them again.</span></span>
+            </label>
 
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid #EDF1F8" }}>
               <Chip active={data.hasCollector} onClick={() => set("hasCollector", !data.hasCollector)}>Someone Else Will Hand Over / Collect</Chip>

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { Users, Lock } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { Field, TextInput, PasswordInput, Button } from "../components/UI";
@@ -35,7 +35,6 @@ export default function WorkerLogin() {
         <Field label="Password" required><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && login()} /></Field>
         {err && <div className="auth-error">{err}</div>}
         <Button variant="primary" full disabled={loading} onClick={login}><Lock size={16} /> {loading ? "Signing in…" : "Log In"}</Button>
-        <Link to="/admin" className="auth-link">Admin? Log in here →</Link>
     </AuthShell>
   );
 }

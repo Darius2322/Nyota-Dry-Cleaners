@@ -5,6 +5,7 @@ import { CheckCircle2, MessageCircle, Copy, Check } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { BRAND } from "../lib/constants";
 import { Button, Section, H2, Chip, Spinner, EmptyState } from "../components/UI";
+import { SignInCard } from "../components/SignInCard";
 import { Badge } from "../components/UI";
 import { TicketCard, DocumentActions } from "../components/Ticket";
 
@@ -52,6 +53,7 @@ export default function Confirmation() {
         </button>
         <div style={{ marginTop: 6 }}><Badge status={record.status} /></div>
       </div>
+      {phone && <SignInCard requestNumber={record.public_request_number} phone={phone} />}
       <div className="no-print" style={{ display: "flex", justifyContent: "center", gap: 8, marginBottom: 6 }}>
         <Chip active={tab === "ticket"} onClick={() => setTab("ticket")}>Ticket</Chip>
         <Chip active={tab === "receipt"} onClick={() => record.payment_status === "paid" && setTab("receipt")} disabled={record.payment_status !== "paid"}>

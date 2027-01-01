@@ -8,6 +8,7 @@ import { Field, TextInput, PasswordInput, Button, Section, Eyebrow, H2, Badge, A
 import { RequestQR } from "../components/RequestQR";
 import { downloadTicketPdf, shareTicketPdf } from "../lib/generatePdf";
 import { ReturnPreferencePicker, ReviewModal } from "../components/TrackExtras";
+import { SavedDetailsCard } from "../components/SavedDetailsCard";
 
 const SESSION_KEY = "kings-customer"; // sessionStorage: signed out when the tab closes
 const iconButton = { height: 42, width: 42, flexShrink: 0, borderRadius: 12, border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", background: "#EEF4FF" };
@@ -244,6 +245,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
         {editing && (
           <>
             <EditProfile account={account} token={token} onDone={onUpdated} />
+            <SavedDetailsCard token={token} account={account} />
             <div style={card}>
               <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Change password or PIN</div>
               <PasswordForm token={token} phoneIsPassword={account.phone_is_password} onDone={onUpdated} />
