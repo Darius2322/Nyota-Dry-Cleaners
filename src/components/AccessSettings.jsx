@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabaseClient";
 import { C } from "../lib/constants";
 import { ACCESS } from "../lib/access";
 import { Spinner } from "./UI";
+import { Check } from "./controls";
 
 // The admin ticks what this person may open. Their own jobs are always theirs.
 export function AccessSettings({ id }) {
@@ -37,7 +38,7 @@ export function AccessSettings({ id }) {
       {message && <div role="status" style={{ color: "#B23131", fontSize: 13 }}>{message}</div>}
       {ACCESS.map(([key, label, hint]) => (
         <label key={key} style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 0", borderTop: "1px solid #F0F3FA", cursor: "pointer" }}>
-          <input type="checkbox" aria-label={label} checked={granted.includes(key)} disabled={busy} onChange={() => toggle(key)} style={{ width: 22, height: 22, flexShrink: 0 }} />
+          <Check aria-label={label} checked={granted.includes(key)} disabled={busy} onChange={() => toggle(key)} />
           <span><span style={{ display: "block", fontWeight: 700, fontSize: 14, color: C.navy }}>{label}</span>{hint && <span style={{ fontSize: 12, color: "#8792A8" }}>{hint}</span>}</span>
         </label>
       ))}

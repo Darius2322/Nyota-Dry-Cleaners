@@ -14,6 +14,8 @@ import { AboutPage, PickupDeliveryPage, ContactPage, FAQPage, PrivacyPage, Terms
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
 import WorkerLogin from "./pages/WorkerLogin";
+import ShortLink from "./pages/ShortLink";
+import { DialogHost } from "./components/controls";
 
 function PublicLayout({ children }) {
   return (
@@ -70,6 +72,7 @@ function Shell() {
         <Route path="/booking" element={<Booking />} />
         <Route path="/confirmation/:requestNumber" element={<Confirmation />} />
         <Route path="/track" element={<TrackPage />} />
+        <Route path="/t/:code" element={<ShortLink />} />
         <Route path="/gallery" element={<GalleryPage />} />
         <Route path="/reviews" element={<ReviewsPage />} />
         <Route path="/about" element={<AboutPage />} />
@@ -92,6 +95,7 @@ function Shell() {
   return (
     <>
       <ScrollToTop />
+      <DialogHost />
       {isStaff ? routes : <PublicLayout>{routes}</PublicLayout>}
     </>
   );

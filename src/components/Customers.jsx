@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Phone, MessageCircle, KeyRound, ChevronRight } from "lucide-react";
+import { ArrowLeft, Phone, MessageCircle, KeyRound, ChevronRight, Ban } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, fmtDate, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, H2, Badge, Field, TextInput, Select, Spinner, EmptyState, Avatar } from "./UI";
+import { confirmDialog } from "./controls";
 
 const card = { background: "#fff", border: "1px solid #E7ECF6", borderRadius: 16, padding: 16, marginBottom: 12 };
 
@@ -36,7 +37,7 @@ export function CustomerSettings({ accountId, onChanged }) {
   }
 
   async function reset() {
-    if (!window.confirm(`Reset the password for ${account.username} to the default one?`)) return;
+    if (!(await confirmDialog({ title: "Reset password?", body: `${account.username} will get the default password.`, confirm: "Reset" }))) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("admin_reset_account", { p_account: accountId });
     const { data: setting } = await supabase.from("app_settings").select("value").eq("key", "customer_default_password").single();
@@ -72,7 +73,44 @@ const SORTS = {
   newest: ["Newest customer", (a, b) => String(b.created_at).localeCompare(String(a.created_at))],
 };
 
+function BlockCard({ customer, onChanged }) {
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  async function change(blocked) {
+    const yes = await confirmDialog(blocked
+      ? { title: `Block ${customer.name}?`, body: "They are signed out and can't sign in or book with this number.", confirm: "Block", danger: true }
+      : { title: `Unblock ${customer.name}?`, body: "They can sign in and book again.", confirm: "Unblock" });
+    if (!yes) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("set_customer_blocked", { p_account: customer.id, p_blocked: blocked, p_reason: reason });
+    setBusy(false);
+    setMessage(error ? error.message : data === "ok" ? "" : data);
+    if (!error && data === "ok") { setReason(""); onChanged(); }
+  }
+
+  return (
+    <div style={{ ...card, borderColor: customer.blocked ? "#F0B4B4" : "#E7ECF6" }}>
+      {customer.blocked ? (
+        <>
+          <div style={{ fontWeight: 800, color: "#B23131", marginBottom: 4 }}>Blocked</div>
+          {customer.blocked_reason && <div style={{ fontSize: 13, color: "#6B7695", marginBottom: 10 }}>{customer.blocked_reason}</div>}
+          <Button variant="secondary" full disabled={busy} onClick={() => change(false)}>Unblock</Button>
+        </>
+      ) : (
+        <>
+          <TextInput aria-label="Reason for blocking" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Reason (optional)" style={{ marginBottom: 10 }} />
+          <Button variant="danger" full disabled={busy} onClick={() => change(true)}><Ban size={15} /> Block customer</Button>
+        </>
+      )}
+      {message && <div role="status" style={{ color: "#B23131", fontSize: 13, marginTop: 8 }}>{message}</div>}
+    </div>
+  );
+}
+
 export function CustomersTab({ onOpen }) {
+  const [view, setView] = useState("all");
   const [rows, setRows] = useState(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("recent");
@@ -83,11 +121,17 @@ export function CustomersTab({ onOpen }) {
   }, []);
   if (!rows) return <Spinner />;
 
-  const shown = rows.filter((c) => `${c.name} ${c.username} ${c.phone}`.toLowerCase().includes(q.trim().toLowerCase())).sort(SORTS[sort][1]);
+  const blockedCount = rows.filter((c) => c.blocked).length;
+  const shown = rows.filter((c) => (view === "all" || c.blocked) && `${c.name} ${c.username} ${c.phone}`.toLowerCase().includes(q.trim().toLowerCase())).sort(SORTS[sort][1]);
 
   return (
     <Section>
       <H2>Customers</H2>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12, maxWidth: 360 }}>
+        {[["all", "All"], ["blocked", `Blocked (${blockedCount})`]].map(([key, label]) => (
+          <Button key={key} variant={view === key ? "primary" : "subtle"} onClick={() => setView(key)} style={{ flex: 1, padding: "9px 6px", fontSize: 13 }}>{label}</Button>
+        ))}
+      </div>
       <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
         <TextInput placeholder="Search name, username, phone…" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 300 }} />
         <Select aria-label="Sort customers" value={sort} onChange={(e) => setSort(e.target.value)} style={{ maxWidth: 200 }}>
@@ -96,18 +140,20 @@ export function CustomersTab({ onOpen }) {
       </div>
       <div style={{ fontSize: 12.5, color: "#8792A8", marginBottom: 10 }}>{shown.length} customer{shown.length === 1 ? "" : "s"}</div>
       {error && <div style={{ color: "#B23131", fontSize: 13 }}>{error}</div>}
-      {shown.length === 0 && <EmptyState title="No customers found" />}
+      {shown.length === 0 && <EmptyState title={view === "blocked" ? "Nobody is blocked" : "No customers found"} />}
+      <div className="card-grid">
       {shown.map((c) => (
         <button key={c.id} onClick={() => onOpen(c.id)} style={{ ...card, width: "100%", display: "flex", alignItems: "center", gap: 12, cursor: "pointer", textAlign: "left" }}>
           <Avatar name={c.name} size={42} />
           <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: "block", fontWeight: 700, fontSize: 14, color: C.navy }}>{c.name}</span>
+            <span style={{ display: "block", fontWeight: 700, fontSize: 14, color: C.navy }}>{c.name}{c.blocked && <span style={{ color: "#B23131", fontSize: 11 }}> · Blocked</span>}</span>
             <span style={{ display: "block", fontSize: 12, color: "#8792A8" }}>@{c.username} · {c.phone}</span>
           </span>
           <span style={{ textAlign: "right", fontSize: 12, color: "#4A5578", fontWeight: 700 }}>{c.orders} order{c.orders === 1 ? "" : "s"}</span>
           <ChevronRight size={17} color="#8792A8" />
         </button>
       ))}
+      </div>
     </Section>
   );
 }
@@ -178,7 +224,7 @@ export function CustomerProfile({ id, onBack, onOpenRequest }) {
             ))}
           </div>
         ) : <EmptyState title="No saved address" desc="It appears here when the customer chooses to save it while booking." />)}
-        {tab === "settings" && <CustomerSettings accountId={id} onChanged={load} />}
+        {tab === "settings" && <><CustomerSettings accountId={id} onChanged={load} /><BlockCard customer={c} onChanged={load} /></>}
       </div>
     </Section>
   );

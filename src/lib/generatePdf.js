@@ -33,7 +33,7 @@ export async function shareTicketPdf(req, kind = "ticket") {
   const doc = await buildTicketPdf(req, kind);
   const name = `${req.public_request_number}-${kind}.pdf`;
   const file = new File([doc.output("blob")], name, { type: "application/pdf" });
-  const url = trackingUrl(req.public_request_number);
+  const url = trackingUrl(req.public_request_number, req.share_code);
   const title = `${BRAND} ${kind} ${req.public_request_number}`;
   try {
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title }); return ""; }
@@ -50,7 +50,7 @@ export async function shareTicketPdf(req, kind = "ticket") {
 async function buildTicketPdf(req, kind) {
   const [logoDataUrl, qrDataUrl] = await Promise.all([
     loadLogoDataUrl(),
-    QRCode.toDataURL(trackingUrl(req.public_request_number), { width: 220, margin: 2, color: { dark: "#102A72", light: "#FFFFFF" } }),
+    QRCode.toDataURL(trackingUrl(req.public_request_number, req.share_code), { width: 220, margin: 2, color: { dark: "#102A72", light: "#FFFFFF" } }),
   ]);
 
   const { data: business } = await supabase.from("business_settings").select("phone").eq("id", 1).single();

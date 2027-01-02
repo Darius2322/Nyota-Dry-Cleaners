@@ -18,6 +18,7 @@ export default function GalleryPage() {
         .from("gallery")
         .select("id, storage_path, category, caption, is_featured")
         .eq("is_published", true)
+        .order("is_featured", { ascending: false })
         .order("sort_order");
       if (!error && data) {
         setImages(
@@ -56,7 +57,7 @@ export default function GalleryPage() {
       ) : filtered.length === 0 ? (
         <EmptyState icon={ImageIcon} title="No photos published yet" desc="Check back soon — our team updates this regularly." />
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 14 }}>
+        <div className="thumb-grid">
           {filtered.map((img, idx) => (
             <button
               key={img.id}

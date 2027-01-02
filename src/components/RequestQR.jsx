@@ -6,21 +6,22 @@ import { C } from "../lib/constants";
 // or any other private detail. Scanning it opens /track with the request
 // number prefilled; the customer must still enter their phone/email to see
 // anything sensitive (see Track.jsx + track_request() RPC).
-export function trackingUrl(requestNumber) {
+export function trackingUrl(requestNumber, shareCode) {
+  if (shareCode) return `${window.location.origin}/t/${shareCode}`;
   return `${window.location.origin}/track?request=${encodeURIComponent(requestNumber)}`;
 }
 
-export function RequestQR({ requestNumber, size = 132, caption = "Scan to track your laundry" }) {
+export function RequestQR({ requestNumber, shareCode, size = 132, caption = "Scan to track your laundry" }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
     if (!canvasRef.current || !requestNumber) return;
-    QRCode.toCanvas(canvasRef.current, trackingUrl(requestNumber), {
+    QRCode.toCanvas(canvasRef.current, trackingUrl(requestNumber, shareCode), {
       width: size,
       margin: 2, // quiet zone so it stays scannable when printed
       color: { dark: "#102A72", light: "#FFFFFF" },
     }).catch(() => {});
-  }, [requestNumber, size]);
+  }, [requestNumber, shareCode, size]);
 
   if (!requestNumber) return null;
 

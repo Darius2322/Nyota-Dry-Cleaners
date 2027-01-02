@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabaseClient";
 import { C, BRAND, normalizeKenyanPhone } from "../lib/constants";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button, Chip, Field, TextInput, TextArea, Select, Section, Eyebrow, H2, Spinner } from "../components/UI";
+import { Check as Tick } from "../components/controls";
 import { SERVICES as SERVICE_ICONS } from "./Services";
 import { readSaved, writeSaved, customerToken, pickDetails, usable } from "../lib/savedDetails";
 import { useAreas, isBlocked } from "../lib/areas";
@@ -330,7 +331,7 @@ export default function Booking() {
       });
     } catch (e) {
       console.error(e);
-      setError(String(e?.message).includes("AREA_BLOCKED") ? "Sorry, we don't pick up from that area at the moment. Change the area, or choose to drop off." : "We couldn't submit your request. Please check your connection and try again, or WhatsApp us directly.");
+      setError(String(e?.message).includes("CUSTOMER_BLOCKED") ? "This number can't make bookings. Please contact us." : String(e?.message).includes("AREA_BLOCKED") ? "Sorry, we don't pick up from that area at the moment. Change the area, or choose to drop off." : "We couldn't submit your request. Please check your connection and try again, or WhatsApp us directly.");
     } finally {
       setSubmitting(false);
     }
@@ -365,7 +366,7 @@ export default function Booking() {
 
   const saveBox = (
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", background: C.paleBlue, borderRadius: 12, padding: 14, fontSize: 13.5, color: C.navy }}>
-              <input type="checkbox" checked={!!data.saveDetails} onChange={(e) => set("saveDetails", e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+              <Tick aria-label="Save my details" checked={!!data.saveDetails} onChange={(e) => set("saveDetails", e.target.checked)} />
               <span><b>Save my details for next time</b><br /><span style={{ fontSize: 12.5, color: "#6B7695" }}>Name, phone and pickup address, so you don't have to type them again.</span></span>
             </label>
   );

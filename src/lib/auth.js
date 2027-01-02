@@ -51,5 +51,6 @@ export function useStaffSession() {
 }
 
 export async function signOut() {
+  try { await supabase.rpc("staff_sign_out"); } catch { /* the sign out itself must still happen */ }
   await supabase.auth.signOut();
 }

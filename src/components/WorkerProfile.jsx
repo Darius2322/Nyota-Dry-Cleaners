@@ -3,6 +3,7 @@ import { ArrowLeft, Phone, MessageCircle, KeyRound, Pause, Play, Pencil, Chevron
 import { supabase } from "../lib/supabaseClient";
 import { C, fmtDate, fmtDateTime, lastSeen, normalizeKenyanPhone } from "../lib/constants";
 import { AccessSettings } from "./AccessSettings";
+import { useStaffRecord, TimeRecord, DaysOff, StatePill } from "./Staff";
 import { Button, Section, Badge, Field, TextInput, Select, Spinner, EmptyState, Avatar } from "./UI";
 
 const card = { background: "#fff", border: "1px solid #E7ECF6", borderRadius: 16, padding: 16, marginBottom: 12 };
@@ -13,6 +14,7 @@ export function WorkerProfile({ id, version, busy, onBack, onOpenRequest, onSave
   const [tab, setTab] = useState("about");
   const [form, setForm] = useState(null);
   const [message, setMessage] = useState("");
+  const [record, reloadRecord] = useStaffRecord(id);
 
   const load = useCallback(async () => {
     const { data } = await supabase.rpc("admin_worker", { p_id: id });
@@ -57,6 +59,7 @@ export function WorkerProfile({ id, version, busy, onBack, onOpenRequest, onSave
               <div style={{ fontWeight: 800, fontSize: 19, color: C.navy }}>{w.full_name}</div>
               <div style={{ fontSize: 13, color: "#8792A8", marginBottom: 4 }}>{w.role}</div>
               <Badge status={w.is_active ? "confirmed" : "cancelled"} label={w.is_active ? "Active" : "Paused"} />
+              {record && w.is_active && <span style={{ marginLeft: 6 }}><StatePill state={record.state} /></span>}
               <div style={{ fontSize: 12.5, marginTop: 4, color: lastSeen(w.last_seen_at) === "Online now" ? "#0C7A3D" : "#8792A8" }}>Last seen: {lastSeen(w.last_seen_at)}</div>
             </div>
           </div>
@@ -91,12 +94,14 @@ export function WorkerProfile({ id, version, busy, onBack, onOpenRequest, onSave
           ))}
         </div>
 
-        <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-          {[["about", "Details"], ["access", "Access"], ["customers", "Served"], ["jobs", "Jobs"], ["activity", "Activity"]].map(([key, label]) => (
-            <Button key={key} variant={tab === key ? "primary" : "subtle"} onClick={() => setTab(key)} style={{ flex: 1, padding: "9px 4px", fontSize: 13 }}>{label}</Button>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(88px,1fr))", gap: 6, marginBottom: 12 }}>
+          {[["about", "Details"], ["access", "Access"], ["time", "Time"], ["off", "Days off"], ["customers", "Served"], ["jobs", "Jobs"], ["activity", "Activity"]].map(([key, label]) => (
+            <Button key={key} variant={tab === key ? "primary" : "subtle"} onClick={() => setTab(key)} style={{ padding: "9px 4px", fontSize: 13 }}>{label}</Button>
           ))}
         </div>
 
+        {tab === "time" && record && <TimeRecord record={record} />}
+        {tab === "off" && record && <DaysOff record={record} onChanged={reloadRecord} />}
         {tab === "access" && <AccessSettings key={`${w.id}-${w.role}`} id={w.id} />}
         {tab === "about" && (
           <div style={card}>

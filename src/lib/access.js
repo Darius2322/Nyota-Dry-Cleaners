@@ -3,6 +3,7 @@ export const ACCESS = [
   ["requests.view_all", "See all requests", "Dashboard, Requests, Pickup & Delivery"],
   ["requests.update_status", "Edit any request", "Status, amount and payment"],
   ["requests.assign_worker", "Give jobs to workers", ""],
+  ["staff.manage", "Team", "See attendance, set days off"],
   ["customers.manage", "Customers", "View, edit, reset passwords"],
   ["messages.send", "Messages", ""],
   ["payments.view", "Payments", "Amounts and marking paid"],

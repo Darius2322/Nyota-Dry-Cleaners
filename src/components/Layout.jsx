@@ -1,3 +1,4 @@
+import { notify } from "./controls";
 import React, { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -91,7 +92,7 @@ export function NavBar() {
     // copying the link so the person can paste it wherever they like.
     try {
       await navigator.clipboard.writeText(shareData.url);
-      alert("Link copied — paste it anywhere to share our site.");
+      notify("Link copied — paste it anywhere to share our site.");
     } catch {
       window.open(`https://wa.me/?text=${encodeURIComponent(`${shareData.text} ${shareData.url}`)}`, "_blank");
     }

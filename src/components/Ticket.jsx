@@ -4,6 +4,7 @@ import { serviceLabel, C, BRAND, fmtDate, STATUS_LABEL } from "../lib/constants"
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button } from "./UI";
 import { RequestQR } from "./RequestQR";
+import { notify } from "./controls";
 import { downloadTicketPdf } from "../lib/generatePdf";
 
 // `req` here is the customer-safe shape returned by the track_request() RPC,
@@ -25,7 +26,7 @@ export function TicketCard({ req, kind = "ticket" }) {
         <div style={{ fontSize: 20, fontWeight: 800, color: C.navy, letterSpacing: 0.5 }}>{req.public_request_number}</div>
       </div>
       <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
-        <RequestQR requestNumber={req.public_request_number} />
+        <RequestQR requestNumber={req.public_request_number} shareCode={req.share_code} />
       </div>
       {[
         ["Customer", req.customer_name], ["Service", serviceName],
@@ -56,7 +57,7 @@ export function DocumentActions({ req, kind }) {
     try {
       await downloadTicketPdf(req, kind);
     } catch {
-      alert("Couldn't generate the PDF. Please try again, or use Print instead.");
+      notify("Couldn't generate the PDF. Please try again, or use Print instead.");
     } finally {
       setDownloading(false);
     }

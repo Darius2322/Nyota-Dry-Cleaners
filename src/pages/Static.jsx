@@ -206,6 +206,18 @@ export function ContactPage() {
 
 const inputStyle = { padding: "11px 14px", borderRadius: 10, border: "1.5px solid #DDE4F0", fontSize: 14, color: "#102A72", fontFamily: "'Inter', sans-serif" };
 
+function Question({ q, a }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12 }}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} style={{ display: "flex", width: "100%", justifyContent: "space-between", gap: 12, background: "none", border: "none", padding: "14px 18px", cursor: "pointer", textAlign: "left", fontWeight: 700, color: "#102A72", fontSize: 14.5, fontFamily: "inherit" }}>
+        {q}<span aria-hidden="true">{open ? "−" : "+"}</span>
+      </button>
+      {open && <p style={{ margin: 0, padding: "0 18px 14px", fontSize: 13.5, color: "#6B7695", lineHeight: 1.6 }}>{a}</p>}
+    </div>
+  );
+}
+
 export function FAQPage() {
   const { phone } = useBusinessSettings();
   const faqs = [
@@ -227,10 +239,7 @@ export function FAQPage() {
       <img src="/images/phone-call-illustration.jpg" alt="" style={{ width: 160, display: "block", margin: "10px 0 20px" }} />
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
         {faqs.map(([q, a], i) => (
-          <details key={i} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: "14px 18px" }}>
-            <summary style={{ fontWeight: 700, color: "#102A72", cursor: "pointer", fontSize: 14.5 }}>{q}</summary>
-            <p style={{ marginTop: 8, fontSize: 13.5, color: "#6B7695", lineHeight: 1.6 }}>{a}</p>
-          </details>
+          <Question key={i} q={q} a={a} />
         ))}
       </div>
     </Section>

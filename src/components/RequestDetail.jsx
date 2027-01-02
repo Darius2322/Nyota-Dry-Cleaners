@@ -5,6 +5,7 @@ import { serviceLabel, C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, norma
 import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
 import { CustomerSettings } from "./Customers";
 import { can } from "../lib/access";
+import { trackingUrl } from "./RequestQR";
 
 const TABS = [
   ["overview", "Overview", LayoutList], ["items", "Items", Shirt], ["logistics", "Pickup", Truck],
@@ -34,6 +35,7 @@ export function RequestDetail({ id, profile, onBack }) {
   const [workers, setWorkers] = useState([]);
   const [tab, setTab] = useState("overview");
   const [showSettings, setShowSettings] = useState(false);
+  const [states, setStates] = useState({});
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [amount, setAmount] = useState(null); // null until the admin types
@@ -58,6 +60,8 @@ export function RequestDetail({ id, profile, onBack }) {
     return () => supabase.removeChannel(channel);
   }, [id, load]);
 
+  useEffect(() => { supabase.rpc("staff_states").then(({ data }) => setStates(data && typeof data === "object" ? data : {}), () => {}); }, []);
+
   async function change(values, action, metadata) {
     setError("");
     const { error: updateError } = await supabase.from("service_requests").update(values).eq("id", id);
@@ -79,7 +83,7 @@ export function RequestDetail({ id, profile, onBack }) {
   if (!r) return <Spinner />;
 
   const wa = normalizeKenyanPhone(r.phone_display);
-  const trackLink = `${window.location.origin}/track?request=${r.public_request_number}`;
+  const trackLink = trackingUrl(r.public_request_number, r.share_code);
   const service = serviceLabel(r.services?.name, r.custom_service);
   const paid = r.payment_status === "paid";
   const editor = can(profile, "requests.update_status");
@@ -124,7 +128,7 @@ export function RequestDetail({ id, profile, onBack }) {
                 {can(profile, "requests.assign_worker") ? (
                   <Select aria-label="Assigned to" value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(e.target.value)}>
                     <option value="">Unassigned</option>
-                    {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}{w.role === "manager" ? " (manager)" : ""}</option>)}
+                    {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}{w.role === "manager" ? " (manager)" : ""}{states[w.id] === "break" ? " · on break" : states[w.id] === "off" ? " · off today" : ""}</option>)}
                   </Select>
                 ) : <div style={{ fontWeight: 700, color: C.navy, fontSize: 14 }}>{mine ? "You" : assignee?.full_name || "Unassigned"}</div>}
               </Field>

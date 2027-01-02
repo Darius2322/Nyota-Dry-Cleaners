@@ -4,12 +4,11 @@ import { supabase } from "../lib/supabaseClient";
 import { C } from "../lib/constants";
 import { useAreas, isBlocked } from "../lib/areas";
 import { TextInput } from "./UI";
+import { Check } from "./controls";
 
 function Tick({ checked, partly = false, label, disabled, onChange }) {
   return (
-    <input type="checkbox" aria-label={label} checked={checked} disabled={disabled} onChange={onChange}
-      ref={(el) => { if (el) el.indeterminate = partly; }}
-      style={{ width: 22, height: 22, flexShrink: 0, accentColor: "#B23131", cursor: "pointer" }} />
+    <Check aria-label={label} checked={checked} partly={partly} disabled={disabled} onChange={onChange} color="#B23131" />
   );
 }
 

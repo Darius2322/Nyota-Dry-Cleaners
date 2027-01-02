@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
   Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X,
-  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet, Contact, BarChart3, ArrowUpDown, Link as LinkIcon, MapPinOff, Send, Briefcase,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet, Contact, BarChart3, ArrowUpDown, Link as LinkIcon, MapPinOff, Send, Briefcase, History, UserRound,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
@@ -24,11 +24,16 @@ import { can } from "../lib/access";
 import { AutoAssign } from "../components/AutoAssign";
 import { MessagesTab } from "../components/Messages";
 import { MyJobs } from "./WorkerDashboard";
+import { shortId, useFullId } from "../lib/shortId";
+import { WorkHistory, MyProfile, TeamTab } from "../components/Staff";
+import { GalleryTab } from "../components/GalleryAdmin";
+import { ServicesTab } from "../components/ServicesAdmin";
 
 // [key, label, icon, permission]. "admin" is never granted to anyone else; null is for all managers and workers.
 const NAV = [
   ["dashboard", "Dashboard", LayoutDashboard, "requests.view_all"],
   ["myjobs", "My Jobs", Briefcase, null],
+  ["history", "History", History, null],
   ["requests", "Requests", ClipboardList, "requests.view_all"],
   ["customers", "Customers", Contact, "customers.manage"],
   ["messages", "Messages", Send, "messages.send"],
@@ -36,6 +41,7 @@ const NAV = [
   ["payments", "Payments", Wallet, "payments.view"],
   ["analytics", "Analytics", BarChart3, "analytics.view"],
   ["workers", "Staff", Users, "admin"],
+  ["team", "Team", Users, "staff.manage"],
   ["services", "Services", Sparkles, "services.manage"],
   ["gallery", "Gallery", ImageIcon, "gallery.manage"],
   ["reviews", "Reviews", Star, "reviews.moderate"],
@@ -43,9 +49,15 @@ const NAV = [
   ["settings", "Business Profile", Settings, "settings.manage"],
   ["legal", "Legal Pages", FileText, "settings.manage"],
   ["activity", "Activity Log", FileClock, "admin"],
+  ["profile", "My Profile", UserRound, null],
 ];
 const ROLE_NAME = { admin: "Admin", manager: "Manager", worker: "Worker" };
-const menuFor = (profile) => NAV.filter(([key, , , need]) => (key === "myjobs" ? profile.role !== "admin" : can(profile, need)));
+const menuFor = (profile) => NAV.filter(([key, , , need]) => {
+  if (key === "profile") return true;
+  if (key === "myjobs" || key === "history") return profile.role !== "admin";
+  if (key === "team") return profile.role !== "admin" && can(profile, need); // the admin has Staff
+  return can(profile, need);
+});
 
 // Same body-scroll-lock technique as the public site's drawer (see
 // Layout.jsx) — locks the page behind the admin drawer without losing
@@ -72,9 +84,12 @@ export default function AdminDashboard() {
   const { loading, session, profile } = useStaffSession();
   const [tab, setTab] = useState(""); // "" = first screen this person has
   const [params, setParams] = useSearchParams();
-  const openRequestId = params.get("request");
-  const openCustomerId = params.get("customer");
-  const openWorkerId = params.get("worker");
+  const requestParam = params.get("request");
+  const customerParam = params.get("customer");
+  const workerParam = params.get("worker");
+  const openRequestId = useFullId("request", requestParam);
+  const openCustomerId = useFullId("customer", customerParam);
+  const openWorkerId = useFullId("worker", workerParam);
   const [menuCounts, setMenuCounts] = useState({ reviews: 0, customers: 0 });
   const [requestFilter, setRequestFilter] = useState("all");
   const [pickupSubTab, setPickupSubTab] = useState("pickup");
@@ -144,10 +159,11 @@ export default function AdminDashboard() {
   const menu = menuFor(profile);
   const current = menu.some(([key]) => key === tab) ? tab : profile.role === "admin" ? "dashboard" : "myjobs";
 
-  const openRequest = (id) => setParams({ request: id });
-  const openCustomer = (id) => setParams({ customer: id });
-  const openWorker = (id) => setParams({ worker: id });
-  const goTo = (key) => { setTab(key); if (openRequestId || openCustomerId || openWorkerId) setParams({}); };
+  const openRequest = (id) => setParams({ request: shortId(id) });
+  const openCustomer = (id) => setParams({ customer: shortId(id) });
+  const openWorker = (id) => setParams({ worker: shortId(id) });
+  const detail = requestParam || customerParam;
+  const goTo = (key) => { setTab(key); if (requestParam || customerParam || workerParam) setParams({}); };
   const badges = {
     requests: notifications.countOf("new_request", "pickup_now", "collector_added"),
     pickups: notifications.countOf("pickup_now", "return_preference_set", "collector_added"),
@@ -209,11 +225,16 @@ export default function AdminDashboard() {
           <div className="admin-desk-bar" style={{ display: "flex", justifyContent: "flex-end", padding: "10px 20px 0" }}>
             <NotificationBell {...notifications} onOpen={openRequest} />
           </div>
+          {detail && (requestParam ? openRequestId : openCustomerId) === undefined && <Spinner />}
+          {requestParam && openRequestId === null && <Section><EmptyState title="Request not found" /></Section>}
           {openRequestId && <RequestDetail key={openRequestId} id={openRequestId} profile={profile} onBack={goBack} />}
-          {!openRequestId && openCustomerId && can(profile, "customers.manage") && <CustomerProfile key={openCustomerId} id={openCustomerId} onBack={goBack} onOpenRequest={openRequest} />}
-          {!openRequestId && !openCustomerId && <>
+          {!requestParam && openCustomerId && can(profile, "customers.manage") && <CustomerProfile key={openCustomerId} id={openCustomerId} onBack={goBack} onOpenRequest={openRequest} />}
+          {!detail && <>
           {current === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
           {current === "myjobs" && <MyJobs profile={profile} onOpen={openRequest} />}
+          {current === "history" && <WorkHistory onOpen={openRequest} />}
+          {current === "team" && <TeamTab onOpen={openRequest} />}
+          {current === "profile" && <MyProfile onPassword={() => setShowChangePwd(true)} />}
           {current === "messages" && <MessagesTab profile={profile} />}
           {current === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
           {current === "customers" && <CustomersTab onOpen={openCustomer} />}
@@ -440,7 +461,7 @@ function RequestsTab({ filter, setFilter, onOpen }) {
         </Select>
         <SortMenu value={sort} onChange={setSort} />
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="row-list">
         {filtered.length === 0 && <EmptyState title="No requests match this view" />}
         {filtered.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} subtitle={`${serviceLabel(r.services?.name, r.custom_service)} · ${fmtDate(r.created_at)}`} />)}
       </div>
@@ -571,7 +592,7 @@ function PickupsTab({ profile, onOpen, subTab, setSubTab }) {
       {subTab === "delivery" && (
       <>
       {deliveries.length === 0 ? <EmptyState title="No delivery requests right now" desc="Requests appear here once a customer chooses “Deliver It To Me” on their tracking page." /> : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="row-list">
           {deliveries.map((r) => (
             <div key={r.id} {...openable(r, onOpen)} style={{ cursor: "pointer", background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
               <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, marginBottom: 4 }}>{r.public_request_number} · {r.customer_name}</div>
@@ -844,125 +865,6 @@ function WorkersTab({ profile, openId, onOpen, onBack, onOpenRequest }) {
   );
 }
 
-/* ---------------- GALLERY ---------------- */
-function GalleryTab({ profile }) {
-  const [images, setImages] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [category, setCategory] = useState("Laundry");
-  const [caption, setCaption] = useState("");
-  const [editingId, setEditingId] = useState(null);
-  const [editCaption, setEditCaption] = useState("");
-
-  const load = useCallback(async () => {
-    const { data } = await supabase.from("gallery").select("*").order("sort_order");
-    setImages(data || []);
-    setLoading(false);
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  async function upload(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
-      alert("Please upload an image under 8MB.");
-      return;
-    }
-    setUploading(true);
-    const path = `${category.replace(/\s+/g, "-").toLowerCase()}/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from("gallery").upload(path, file);
-    if (!error) {
-      // Caption is optional — an image with no caption still displays
-      // normally on the public page (see Gallery.jsx).
-      await supabase.from("gallery").insert({ storage_path: path, category, caption: caption.trim() || null, uploaded_by: profile.id });
-      setCaption("");
-      load();
-    } else {
-      alert("Upload failed. Please try again.");
-    }
-    setUploading(false);
-    e.target.value = ""; // lets the same file be re-selected if needed
-  }
-
-  async function togglePublish(img) {
-    await supabase.from("gallery").update({ is_published: !img.is_published }).eq("id", img.id);
-    load();
-  }
-  async function remove(img) {
-    await supabase.storage.from("gallery").remove([img.storage_path]);
-    await supabase.from("gallery").delete().eq("id", img.id);
-    load();
-  }
-  async function saveCaption(img) {
-    await supabase.from("gallery").update({ caption: editCaption.trim() || null }).eq("id", img.id);
-    setEditingId(null);
-    load();
-  }
-  async function replaceImage(img, file) {
-    if (!file) return;
-    if (!file.type.startsWith("image/") || file.size > 8 * 1024 * 1024) {
-      alert("Please upload an image under 8MB.");
-      return;
-    }
-    const newPath = `${img.category.replace(/\s+/g, "-").toLowerCase()}/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from("gallery").upload(newPath, file);
-    if (!error) {
-      await supabase.storage.from("gallery").remove([img.storage_path]);
-      await supabase.from("gallery").update({ storage_path: newPath }).eq("id", img.id);
-      load();
-    } else {
-      alert("Replace failed. Please try again.");
-    }
-  }
-
-  if (loading) return <Spinner />;
-  return (
-    <Section>
-      <H2>Gallery</H2>
-      <div style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 20, flexWrap: "wrap" }}>
-        <Select value={category} onChange={(e) => setCategory(e.target.value)} style={{ width: 200 }}>
-          {["Laundry", "Dry Cleaning", "Washing", "Ironing", "Folding", "Pickup & Delivery", "Location", "Behind the Scenes"].map((c) => <option key={c}>{c}</option>)}
-        </Select>
-        <TextInput value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="Optional caption for the next upload" style={{ width: 240 }} />
-        <label style={{ background: C.royal, color: "#fff", padding: "10px 16px", borderRadius: 10, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>
-          {uploading ? <Loader2 size={14} className="spin" /> : "Upload Image"}
-          <input type="file" accept="image/*" onChange={upload} style={{ display: "none" }} disabled={uploading} />
-        </label>
-      </div>
-      {images.length === 0 ? <EmptyState icon={ImageIcon} title="No photos uploaded yet" /> : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12 }}>
-          {images.map((img) => (
-            <div key={img.id} style={{ borderRadius: 12, overflow: "hidden", border: "1px solid #E7ECF6" }}>
-              <img src={supabase.storage.from("gallery").getPublicUrl(img.storage_path).data.publicUrl} alt={img.caption || img.category} style={{ width: "100%", aspectRatio: "1/1", objectFit: "cover" }} />
-              <div style={{ padding: 8, fontSize: 11.5 }}>
-                <div style={{ fontWeight: 700, color: C.navy, marginBottom: 4 }}>{img.category}</div>
-                {editingId === img.id ? (
-                  <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-                    <TextInput value={editCaption} onChange={(e) => setEditCaption(e.target.value)} placeholder="Caption" style={{ fontSize: 11.5, padding: "5px 8px" }} />
-                    <button onClick={() => saveCaption(img)} style={{ fontSize: 11, padding: "5px 8px", borderRadius: 6, border: "1px solid #DDE4F0", background: "#E4F9EC", cursor: "pointer" }}>Save</button>
-                  </div>
-                ) : (
-                  <div onClick={() => { setEditingId(img.id); setEditCaption(img.caption || ""); }} style={{ color: img.caption ? "#4A5578" : "#A6AFC6", marginBottom: 6, cursor: "pointer", fontStyle: img.caption ? "normal" : "italic" }}>
-                    {img.caption || "Add caption…"}
-                  </div>
-                )}
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <button onClick={() => togglePublish(img)} style={{ flex: 1, fontSize: 11, padding: "5px 0", borderRadius: 6, border: "1px solid #DDE4F0", background: img.is_published ? "#E4F9EC" : "#fff", cursor: "pointer" }}>{img.is_published ? "Published" : "Hidden"}</button>
-                  <label style={{ fontSize: 11, padding: "5px 8px", borderRadius: 6, border: "1px solid #DDE4F0", background: "#fff", cursor: "pointer" }}>
-                    Replace
-                    <input type="file" accept="image/*" onChange={(e) => replaceImage(img, e.target.files[0])} style={{ display: "none" }} />
-                  </label>
-                  <button onClick={() => remove(img)} style={{ fontSize: 11, padding: "5px 8px", borderRadius: 6, border: "1px solid #F3C7C7", background: "#FCE8E8", color: "#B23131", cursor: "pointer" }}>Delete</button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </Section>
-  );
-}
-
 /* ---------------- REVIEWS MODERATION ---------------- */
 function ReviewsTab() {
   const [reviews, setReviews] = useState([]);
@@ -991,7 +893,7 @@ function ReviewsTab() {
         ))}
       </div>
       {filtered.length === 0 ? <EmptyState title="No reviews here" /> : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="row-list">
           {filtered.map((r) => (
             <div key={r.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
@@ -1012,150 +914,6 @@ function ReviewsTab() {
         </div>
       )}
     </Section>
-  );
-}
-
-/* ---------------- SERVICES ---------------- */
-function ServicesTab() {
-  const [services, setServices] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(null); // service row being edited, or {} for new
-  const [uploading, setUploading] = useState(false);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase.from("services").select("*").order("sort_order");
-    setServices(data || []);
-    setLoading(false);
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  async function save(form) {
-    const payload = {
-      name: form.name.trim(),
-      slug: form.slug.trim().toLowerCase().replace(/\s+/g, "-"),
-      description: form.description?.trim() || null,
-      price_type: form.price_type,
-      price_amount: form.price_type === "fixed" ? Number(form.price_amount) || null : null,
-      is_active: form.is_active,
-      image_url: form.image_url || null,
-    };
-    if (form.id) {
-      await supabase.from("services").update(payload).eq("id", form.id);
-    } else {
-      await supabase.from("services").insert(payload);
-    }
-    setEditing(null);
-    load();
-  }
-
-  async function toggleActive(s) {
-    await supabase.from("services").update({ is_active: !s.is_active }).eq("id", s.id);
-    load();
-  }
-
-  async function deleteService(s) {
-    if (!window.confirm(`Delete "${s.name}"? This can't be undone. Past requests that used this service keep their history — only the service listing itself is removed.`)) return;
-    const { error } = await supabase.from("services").delete().eq("id", s.id);
-    if (error) {
-      alert("Couldn't delete this service. It may still be referenced by existing requests — try disabling it instead.");
-      return;
-    }
-    load();
-  }
-
-  async function uploadImage(file, onDone) {
-    if (!file) return;
-    setUploading(true);
-    const path = `services/${Date.now()}-${file.name}`;
-    const { error } = await supabase.storage.from("gallery").upload(path, file);
-    if (!error) {
-      const url = supabase.storage.from("gallery").getPublicUrl(path).data.publicUrl;
-      onDone(url);
-    } else {
-      alert("Image upload failed. Please try again.");
-    }
-    setUploading(false);
-  }
-
-  if (loading) return <Spinner />;
-  return (
-    <Section>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
-        <H2>Services</H2>
-        <Button variant="primary" onClick={() => setEditing({})}>+ Add Service</Button>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {services.map((s) => (
-          <div key={s.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 14, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-            {s.image_url ? (
-              <img src={s.image_url} alt={s.name} style={{ width: 56, height: 56, borderRadius: 10, objectFit: "cover" }} />
-            ) : (
-              <div style={{ width: 56, height: 56, borderRadius: 10, background: C.paleBlue, display: "flex", alignItems: "center", justifyContent: "center" }}><Sparkles size={22} color={C.royal} /></div>
-            )}
-            <div style={{ flex: 1, minWidth: 160 }}>
-              <div style={{ fontWeight: 700, color: C.navy, fontSize: 14.5 }}>{s.name}</div>
-              <div style={{ fontSize: 12, color: "#8792A8" }}>
-                {s.price_type === "fixed" ? `KES ${s.price_amount}` : "Price on request"}
-              </div>
-            </div>
-            <Badge status={s.is_active ? "confirmed" : "cancelled"} label={s.is_active ? "Active" : "Disabled"} />
-            <Button variant="secondary" style={{ padding: "7px 12px", fontSize: 12.5 }} onClick={() => setEditing(s)}>Edit</Button>
-            <Button variant="secondary" style={{ padding: "7px 12px", fontSize: 12.5 }} onClick={() => toggleActive(s)}>{s.is_active ? "Disable" : "Enable"}</Button>
-            <Button variant="danger" style={{ padding: "7px 12px", fontSize: 12.5 }} onClick={() => deleteService(s)}>Delete</Button>
-          </div>
-        ))}
-      </div>
-
-      {editing && (
-        <ServiceEditModal
-          service={editing}
-          uploading={uploading}
-          onUploadImage={uploadImage}
-          onClose={() => setEditing(null)}
-          onSave={save}
-        />
-      )}
-    </Section>
-  );
-}
-
-function ServiceEditModal({ service, onClose, onSave, onUploadImage, uploading }) {
-  const [form, setForm] = useState({
-    id: service.id, name: service.name || "", slug: service.slug || "",
-    description: service.description || "", price_type: service.price_type || "on_request",
-    price_amount: service.price_amount || "", is_active: service.is_active !== false, image_url: service.image_url || "",
-  });
-  function set(k, v) { setForm((f) => ({ ...f, [k]: v })); }
-
-  return (
-    <div role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, background: "rgba(16,42,114,0.4)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <div role="dialog" aria-modal="true" style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 420, padding: 22, maxHeight: "88vh", overflowY: "auto" }}>
-        <H2>{service.id ? "Edit Service" : "Add Service"}</H2>
-        <Field label="Name" required><TextInput value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
-        <Field label="URL slug" required hint="Used in links, e.g. carpet-cleaning"><TextInput value={form.slug} onChange={(e) => set("slug", e.target.value)} /></Field>
-        <Field label="Description"><TextArea value={form.description} onChange={(e) => set("description", e.target.value)} /></Field>
-        <Field label="Pricing">
-          <Select value={form.price_type} onChange={(e) => set("price_type", e.target.value)}>
-            <option value="on_request">Price on request</option>
-            <option value="fixed">Fixed price (KES)</option>
-          </Select>
-        </Field>
-        {form.price_type === "fixed" && (
-          <Field label="Price (KES)"><TextInput type="number" value={form.price_amount} onChange={(e) => set("price_amount", e.target.value)} /></Field>
-        )}
-        <Field label="Image">
-          {form.image_url && <img src={form.image_url} alt="" style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 10, marginBottom: 8 }} />}
-          <label style={{ display: "inline-block", background: C.paleBlue, color: C.royal, padding: "9px 14px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-            {uploading ? "Uploading…" : form.image_url ? "Replace Image" : "Upload Image"}
-            <input type="file" accept="image/*" style={{ display: "none" }} disabled={uploading} onChange={(e) => onUploadImage(e.target.files[0], (url) => set("image_url", url))} />
-          </label>
-        </Field>
-        <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-          <Button variant="secondary" full onClick={onClose}>Cancel</Button>
-          <Button variant="primary" full onClick={() => onSave(form)}>Save</Button>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -1188,7 +946,7 @@ function FeedbackTab() {
         ))}
       </div>
       {filtered.length === 0 ? <EmptyState icon={Inbox} title="No messages here" /> : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="row-list">
           {filtered.map((f) => (
             <div key={f.id} style={{ background: "#fff", border: f.message_type === "complaint" ? "1.5px solid #F3C7C7" : "1px solid #E7ECF6", borderRadius: 12, padding: 16 }}>
               <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
@@ -1336,7 +1094,7 @@ function SettingsTab({ profile }) {
   return (
     <Section>
       <H2>Business Profile</H2>
-      <div style={{ maxWidth: 480 }}>
+      <div className="sp-layout">
         <div className="sp-tabs" role="tablist">
           {sections.map(({ key, label, icon: TabIcon }) => (
             <button key={key} type="button" role="tab" aria-selected={section === key} className="sp-tab" onClick={() => setSection(key)}>
@@ -1345,7 +1103,7 @@ function SettingsTab({ profile }) {
           ))}
         </div>
 
-        <div key={section} className="sp-panel">
+        <div key={section} className={`sp-panel sp-${section}`}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
             <div className="sp-badge"><span className={current.anim}><Icon size={22} color="#fff" /></span></div>
             <div style={{ fontSize: 13, color: "#6B7695" }}>{current.intro}</div>
@@ -1354,6 +1112,7 @@ function SettingsTab({ profile }) {
           {section === "links" && <LinksSettings />}
           {section === "areas" && <AreaSettings />}
 
+          <div className="sp-fields">
           {current.fields?.map(([k, label]) => (
             <Field label={label} key={k}>
               <TextInput value={settings[k] || ""} onChange={(e) => setSettings((s) => ({ ...s, [k]: e.target.value }))} />
@@ -1373,11 +1132,11 @@ function SettingsTab({ profile }) {
                   {day.closed ? "Closed" : "Open"}
                 </button>
                 {!day.closed && (
-                  <>
-                    <TextInput type="time" value={day.open || "08:00"} onChange={(e) => setHour(d, "open", e.target.value)} style={{ width: 110 }} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "1 1 200px" }}>
+                    <TextInput type="time" aria-label={`${DAY_LABELS[d]} opens`} value={day.open || "08:00"} onChange={(e) => setHour(d, "open", e.target.value)} />
                     <span style={{ fontSize: 12, color: "#8792A8" }}>to</span>
-                    <TextInput type="time" value={day.close || "18:00"} onChange={(e) => setHour(d, "close", e.target.value)} style={{ width: 110 }} />
-                  </>
+                    <TextInput type="time" aria-label={`${DAY_LABELS[d]} closes`} value={day.close || "18:00"} onChange={(e) => setHour(d, "close", e.target.value)} />
+                  </div>
                 )}
               </div>
             );
@@ -1393,6 +1152,8 @@ function SettingsTab({ profile }) {
             </Field>
           ))}
 
+          </div>
+
           {state && state !== "saving" && state !== "saved" && <div style={{ color: "#B23131", fontSize: 13, marginBottom: 10 }}>Not saved: {state}</div>}
           {section !== "links" && section !== "areas" && <Button variant="primary" full disabled={state === "saving"} onClick={save} style={state === "saved" ? { background: "#0C7A3D" } : undefined}>
             {state === "saving" ? <><Loader2 size={16} className="spin" /> Saving…</>
@@ -1405,7 +1166,15 @@ function SettingsTab({ profile }) {
         .sp-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #EEF2F7; padding: 4px; border-radius: 14px; margin-bottom: 18px; }
         .sp-tab { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px; border: none; border-radius: 11px; background: transparent; color: #6B7695; font: 700 12px 'Inter', sans-serif; cursor: pointer; transition: background .2s, color .2s, box-shadow .2s; }
         .sp-tab[aria-selected="true"] { background: #fff; color: #0638B8; box-shadow: 0 3px 10px rgba(16,42,114,0.12); }
-        .sp-panel { animation: sp-in .3s ease both; }
+        .sp-panel { animation: sp-in .3s ease both; min-width: 0; }
+        .sp-layout { max-width: 560px; container-type: inline-size; }
+        @media (min-width: 900px) {
+          .sp-layout { max-width: 1000px; }
+          .sp-tabs { grid-template-columns: repeat(6, 1fr); }
+          .sp-panel { background: #fff; border: 1px solid #E7ECF6; border-radius: 18px; padding: 24px; }
+          .sp-hours .sp-fields, .sp-business .sp-fields, .sp-contact .sp-fields, .sp-social .sp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); column-gap: 20px; }
+          .sp-panel > button { max-width: 320px; }
+        }
         .sp-badge { flex-shrink: 0; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #075FE5, #102A72); }
         .sp-badge span, .sp-done { display: inline-flex; align-items: center; gap: 8px; }
         .sp-pop { animation: sp-pop .6s ease; }

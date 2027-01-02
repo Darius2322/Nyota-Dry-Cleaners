@@ -3,12 +3,65 @@ import { MessageCircle, Send } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, H2, Field, TextInput, TextArea, Select, Spinner, EmptyState } from "./UI";
+import { Check, notify } from "./controls";
 
 const AUDIENCE = [["one", "One customer"], ["all", "All customers"], ["number", "A phone number"]];
 const link = { fontWeight: 700, fontSize: 12.5, color: C.royal, textDecoration: "none" };
 
 // Messages are recorded here. Nothing is sent until an SMS service is connected.
+const EVENTS = { booked: "Booking received", confirmed: "Confirmed", picked_up: "Clothes received", processing: "Cleaning started", ready: "Ready for collection", completed: "Completed", paid: "Payment received" };
+
+// Messages written by the app itself when something happens to a request.
+function AutomaticMessages() {
+  const [rules, setRules] = useState(null);
+  const [drafts, setDrafts] = useState({});
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("auto_messages").select("*").order("position");
+    setRules(data || []);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function change(event, values) {
+    const { error: failed } = await supabase.from("auto_messages").update(values).eq("event", event);
+    setError(failed ? "Couldn't save. A message needs some text, up to 600 letters." : "");
+    if (!failed) {
+      setDrafts((d) => { const next = { ...d }; delete next[event]; return "body" in values ? next : d; });
+      if ("body" in values) notify("Message saved");
+    }
+    load();
+  }
+
+  if (!rules) return <Spinner />;
+  return (
+    <>
+      <div style={{ fontSize: 13, color: "#6B7695", marginBottom: 12 }}>
+        Switch on the moments that should write a message. Use {"{name}"}, {"{number}"}, {"{amount}"} and {"{link}"} (a short tracking link).
+      </div>
+      {error && <div role="status" style={{ color: "#B23131", fontSize: 13, marginBottom: 10 }}>{error}</div>}
+      <div className="card-grid" style={{ alignItems: "start" }}>
+        {rules.map((r) => {
+          const text = drafts[r.event] ?? r.body;
+          return (
+            <div key={r.event} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 14, marginBottom: 10 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <Check aria-label={`Send when: ${EVENTS[r.event] || r.event}`} checked={r.enabled} onChange={() => change(r.event, { enabled: !r.enabled })} />
+                <b style={{ color: C.navy, fontSize: 14, flex: 1 }}>{EVENTS[r.event] || r.event}</b>
+                <span style={{ fontSize: 11.5, fontWeight: 800, color: r.enabled ? "#0C7A3D" : "#8792A8" }}>{r.enabled ? "On" : "Off"}</span>
+              </div>
+              <TextArea aria-label={`${EVENTS[r.event]} message`} value={text} maxLength={600} onChange={(e) => setDrafts((d) => ({ ...d, [r.event]: e.target.value }))} style={{ marginTop: 10, minHeight: 80, fontSize: 13.5 }} />
+              {text !== r.body && <Button variant="secondary" onClick={() => change(r.event, { body: text.trim() })} style={{ marginTop: 8, padding: "7px 14px", fontSize: 13 }}>Save message</Button>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 export function MessagesTab({ profile }) {
+  const [view, setView] = useState("write");
   const [contacts, setContacts] = useState([]);
   const [sent, setSent] = useState(null);
   const [audience, setAudience] = useState("one");
@@ -54,7 +107,13 @@ export function MessagesTab({ profile }) {
       <div style={{ background: "#FFF6D8", color: "#8A6D00", borderRadius: 12, padding: 12, fontSize: 13, marginBottom: 14, fontWeight: 600 }}>
         No SMS service is connected yet, so messages are only saved. Use SMS or WhatsApp on a message to send it from your phone.
       </div>
-      <form onSubmit={save} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 16, padding: 16, marginBottom: 18, maxWidth: 520 }}>
+      <div style={{ display: "flex", gap: 6, marginBottom: 14, maxWidth: 520 }}>
+        {[["write", "Write"], ["auto", "Automatic"], ["history", `History${sent?.length ? ` (${sent.length})` : ""}`]].map(([key, label]) => (
+          <Button key={key} variant={view === key ? "primary" : "subtle"} onClick={() => { setView(key); if (key === "history") load(); }} style={{ flex: 1, padding: "9px 4px", fontSize: 13 }}>{label}</Button>
+        ))}
+      </div>
+      {view === "auto" && <AutomaticMessages />}
+      {view === "write" && <form onSubmit={save} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 16, padding: 16, marginBottom: 18, maxWidth: 520 }}>
         <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
           {AUDIENCE.map(([key, label]) => (
             <Button key={key} variant={audience === key ? "primary" : "subtle"} onClick={() => { setAudience(key); setNote(""); }} style={{ flex: 1, padding: "9px 4px", fontSize: 12.5 }}>{label}</Button>
@@ -75,9 +134,9 @@ export function MessagesTab({ profile }) {
         </Field>
         {note && <div role="status" style={{ fontSize: 13, marginBottom: 10, color: note.startsWith("✓") ? "#0C7A3D" : "#B23131" }}>{note}</div>}
         <Button type="submit" variant="primary" full disabled={busy || !recipients.length || !body.trim()}><Send size={15} /> {busy ? "Saving…" : "Save message"}</Button>
-      </form>
-      {sent === null ? <Spinner /> : sent.length === 0 ? <EmptyState title="No messages yet" /> : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      </form>}
+      {view !== "history" ? null : sent === null ? <Spinner /> : sent.length === 0 ? <EmptyState title="No messages yet" /> : (
+        <div className="row-list">
           {sent.map((m) => (
             <div key={m.id} style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 12, padding: 14 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>

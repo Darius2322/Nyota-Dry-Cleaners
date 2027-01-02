@@ -1,6 +1,8 @@
 import React from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { C, STATUS_LABEL } from "../lib/constants";
+import { DateInput, TimeInput } from "./controls";
+export { Select } from "./controls";
 
 export function Button({ children, variant = "primary", onClick, style, type = "button", disabled, full }) {
   const base = {
@@ -57,13 +59,12 @@ const inputStyle = {
   fontFamily: "'Inter', sans-serif", fontSize: 14.5, color: C.navy, background: "#fff", boxSizing: "border-box", outline: "none",
 };
 export function TextInput(props) {
+  if (props.type === "date") return <DateInput {...props} />;
+  if (props.type === "time") return <TimeInput {...props} />;
   return <input {...props} style={{ ...inputStyle, ...(props.style || {}) }} onFocus={(e) => (e.target.style.borderColor = C.bright)} onBlur={(e) => (e.target.style.borderColor = "#DDE4F0")} />;
 }
 export function TextArea(props) {
   return <textarea {...props} style={{ ...inputStyle, resize: "vertical", minHeight: 90, ...(props.style || {}) }} onFocus={(e) => (e.target.style.borderColor = C.bright)} onBlur={(e) => (e.target.style.borderColor = "#DDE4F0")} />;
-}
-export function Select(props) {
-  return <select {...props} style={{ ...inputStyle, ...(props.style || {}) }} />;
 }
 
 // A password field with a show/hide toggle — used anywhere staff type or

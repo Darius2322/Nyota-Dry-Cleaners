@@ -6,6 +6,7 @@ import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { serviceLabel, BRAND, C, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
 import { Field, TextInput, PasswordInput, Button, Section, Eyebrow, H2, Badge, Avatar, Spinner, EmptyState } from "../components/UI";
 import { RequestQR } from "../components/RequestQR";
+import { notify } from "../components/controls";
 import { downloadTicketPdf, shareTicketPdf } from "../lib/generatePdf";
 import { ReturnPreferencePicker, ReviewModal, SomeoneElse } from "../components/TrackExtras";
 import { SavedDetailsCard } from "../components/SavedDetailsCard";
@@ -173,7 +174,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
   async function download(kind) {
     setDownloading(true);
     try { await downloadTicketPdf(record, kind); }
-    catch { alert("Couldn't generate the PDF. Please try again."); }
+    catch { notify("Couldn't generate the PDF. Please try again."); }
     setDownloading(false);
   }
 
@@ -302,7 +303,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
         </div>
 
         <div style={{ ...card, display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-          <RequestQR requestNumber={record.public_request_number} />
+          <RequestQR requestNumber={record.public_request_number} shareCode={record.share_code} />
           <Button variant="secondary" full disabled={downloading} onClick={share}><Share2 size={16} /> Share {paid ? "Receipt" : "Ticket"}</Button>
           {shareNote && <div role="status" style={{ fontSize: 12.5, color: "#4A5578", textAlign: "center" }}>{shareNote}</div>}
           <Button variant="primary" full disabled={!paid || downloading} onClick={() => download("receipt")}><Download size={16} /> Download Receipt</Button>
