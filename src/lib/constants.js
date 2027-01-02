@@ -77,3 +77,9 @@ export function lastSeen(at) {
   if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
   return fmtDateTime(at);
 }
+
+// Requests with several services carry all their names in custom_service and no single service.
+export function serviceLabel(name, custom) {
+  if (!custom) return name || "—";
+  return name ? `Other — ${custom}` : custom;
+}

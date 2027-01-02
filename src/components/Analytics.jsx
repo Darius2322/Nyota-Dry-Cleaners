@@ -11,7 +11,10 @@ const PAGES = { "/": "Home", "/services": "Services", "/booking": "Booking", "/t
 
 function group(rows, key, value = () => 1) {
   const out = new Map();
-  rows.forEach((r) => { const k = key(r); out.set(k, (out.get(k) || 0) + value(r)); });
+  rows.forEach((r) => { // a request with several services counts under each one
+    const keys = [].concat(key(r));
+    keys.forEach((k) => out.set(k, (out.get(k) || 0) + value(r, keys.length)));
+  });
   return [...out.entries()];
 }
 const top = (entries, n = 8) => entries.sort((a, b) => b[1] - a[1]).slice(0, n);
@@ -81,7 +84,7 @@ export function AnalyticsTab() {
   const who = (r) => r.customer_id || r.phone_normalized;
   const perCustomer = group(live, who);
   const repeat = perCustomer.filter(([, n]) => n > 1).length;
-  const service = (r) => r.services?.name || r.custom_service || "Other";
+  const service = (r) => r.services?.name || r.custom_service?.split(" + ").map((s) => s.split(":")[0]) || "Other";
   const first = from || (data.all.length ? dateKey(data.all[data.all.length - 1].created_at) : today);
 
   // change against the period just before this one
@@ -151,12 +154,12 @@ export function AnalyticsTab() {
           <Stats items={[["Received", money(sum(paid)), change(sum(paid), beforePaid)], ["Still owed", money(sum(unpaid))], ["Average order", priced.length ? money(sum(priced) / priced.length) : "—"], ["Without a price", live.filter((r) => !r.amount).length]]} />
           <Graph title="Money received over time" note="By the date of the order" rows={moneySeries} format={money} />
           <Donut title="Paid vs not paid" rows={paidSplit} format={(v) => Math.round(v).toLocaleString()} />
-          <Donut title="Money by service (KES)" rows={top(group(paid, service, (r) => Number(r.amount || 0)), 20)} format={(v) => Math.round(v).toLocaleString()} />
+          <Donut title="Money by service (KES)" rows={top(group(paid, service, (r, n) => Number(r.amount || 0) / n), 20)} format={(v) => Math.round(v).toLocaleString()} />
         </>}
         {sub === "services" && <>
           <Donut title="Share of orders" rows={top(group(live, service), 20)} />
           <Bars title="Most ordered services" rows={top(group(live, service))} />
-          <Bars title="Money received per service" rows={top(group(paid, service, (r) => Number(r.amount || 0)))} format={money} />
+          <Bars title="Money received per service" rows={top(group(paid, service, (r, n) => Number(r.amount || 0) / n))} format={money} />
         </>}
         {sub === "customers" && <>
           <Stats items={[["Customers", perCustomer.length], ["Came back", repeat], ["Orders per customer", perCustomer.length ? (live.length / perCustomer.length).toFixed(1) : "—"]]} />

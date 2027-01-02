@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { LogOut, ClipboardList, KeyRound } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
-import { C, STATUS_LABEL } from "../lib/constants";
+import { serviceLabel, C, STATUS_LABEL } from "../lib/constants";
 import { Button, Section, H2, Eyebrow, Badge, Select, Spinner, EmptyState } from "../components/UI";
 import { ChangePasswordModal } from "../components/ChangePasswordModal";
 
@@ -123,7 +123,7 @@ export default function WorkerDashboard() {
                 <div>
                   <div style={{ fontWeight: 700, color: C.navy, fontSize: 14, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                     {r.pickup_now && <span style={{ background: "#FCE8E8", color: "#B23131", fontSize: 11, fontWeight: 800, padding: "3px 8px", borderRadius: 999 }}>URGENT — PICKUP NOW</span>}
-                    {r.public_request_number} · {r.services?.name || `Other — ${r.custom_service}`}
+                    {r.public_request_number} · {serviceLabel(r.services?.name, r.custom_service)}
                   </div>
                   <div style={{ fontSize: 12.5, color: "#8792A8" }}>{r.customer_name} · {r.fulfillment_type === "pickup" ? `Pickup — ${r.pickup_area}` : "Drop-off"}</div>
                   {r.pickup_lat != null && r.pickup_lng != null && (

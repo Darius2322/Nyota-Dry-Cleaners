@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
-import { C, STATUS_FLOW, fmtDate, fmtDateTime, normalizeKenyanPhone, lastSeen } from "../lib/constants";
+import { serviceLabel, C, STATUS_FLOW, fmtDate, fmtDateTime, normalizeKenyanPhone, lastSeen } from "../lib/constants";
 import { Button, Section, H2, Badge, Select, TextInput, TextArea, Spinner, EmptyState, Field, Avatar } from "../components/UI";
 import { RequestDetail } from "../components/RequestDetail";
 import { PaymentsTab } from "../components/Payments";
@@ -137,8 +137,8 @@ export default function AdminDashboard() {
   const openWorker = (id) => setParams({ worker: id });
   const goTo = (key) => { setTab(key); if (openRequestId || openCustomerId || openWorkerId) setParams({}); };
   const badges = {
-    requests: notifications.countOf("new_request", "pickup_now"),
-    pickups: notifications.countOf("pickup_now", "return_preference_set"),
+    requests: notifications.countOf("new_request", "pickup_now", "collector_added"),
+    pickups: notifications.countOf("pickup_now", "return_preference_set", "collector_added"),
     customers: menuCounts.customers,
     reviews: menuCounts.reviews,
     feedback: newFeedbackCount,
@@ -427,7 +427,7 @@ function RequestsTab({ filter, setFilter, onOpen }) {
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filtered.length === 0 && <EmptyState title="No requests match this view" />}
-        {filtered.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} subtitle={`${r.services?.name || `Other — ${r.custom_service}`} · ${fmtDate(r.created_at)}`} />)}
+        {filtered.map((r) => <RequestRow key={r.id} r={r} onOpen={onOpen} subtitle={`${serviceLabel(r.services?.name, r.custom_service)} · ${fmtDate(r.created_at)}`} />)}
       </div>
     </Section>
   );

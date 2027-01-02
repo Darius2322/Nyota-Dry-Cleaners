@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
 import { supabase } from "./supabaseClient";
-import { BRAND, fmtDate, STATUS_LABEL } from "./constants";
+import { serviceLabel, BRAND, fmtDate, STATUS_LABEL } from "./constants";
 import { trackingUrl } from "../components/RequestQR";
 
 // Converts /logo-lockup.png into a data URL jsPDF can embed. Falls back to
@@ -83,7 +83,7 @@ async function buildTicketPdf(req, kind) {
   doc.text(req.public_request_number, pageWidth / 2, y + 42, { align: "center" });
   y += 80;
 
-  const serviceName = req.custom_service ? `Other — ${req.custom_service}` : req.service_name;
+  const serviceName = serviceLabel(req.service_name, req.custom_service);
   const rows = [
     ["Customer", req.customer_name],
     ["Service", serviceName],

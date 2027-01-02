@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, MessageCircle, Phone, Send, Copy, Check, LayoutList, Shirt, Truck, History, MapPin, Settings } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
+import { serviceLabel, C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
 import { CustomerSettings } from "./Customers";
 
@@ -77,7 +77,7 @@ export function RequestDetail({ id, profile, onBack }) {
 
   const wa = normalizeKenyanPhone(r.phone_display);
   const trackLink = `${window.location.origin}/track?request=${r.public_request_number}`;
-  const service = r.services?.name || `Other — ${r.custom_service}`;
+  const service = serviceLabel(r.services?.name, r.custom_service);
   const paid = r.payment_status === "paid";
 
   return (

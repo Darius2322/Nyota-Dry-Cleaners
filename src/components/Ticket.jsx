@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Printer, Download, Loader2 } from "lucide-react";
-import { C, BRAND, fmtDate, STATUS_LABEL } from "../lib/constants";
+import { serviceLabel, C, BRAND, fmtDate, STATUS_LABEL } from "../lib/constants";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button } from "./UI";
 import { RequestQR } from "./RequestQR";
@@ -11,7 +11,7 @@ import { downloadTicketPdf } from "../lib/generatePdf";
 // never includes internal_notes, assigned_worker_id, or raw ids.
 export function TicketCard({ req, kind = "ticket" }) {
   const { phone } = useBusinessSettings();
-  const serviceName = req.custom_service ? `Other — ${req.custom_service}` : req.service_name;
+  const serviceName = serviceLabel(req.service_name, req.custom_service);
   return (
     <div className="printable-ticket" style={{ background: "#fff", border: `2px solid ${C.royal}`, borderRadius: 16, padding: 26, maxWidth: 440, margin: "0 auto" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
@@ -24,6 +24,9 @@ export function TicketCard({ req, kind = "ticket" }) {
         <div style={{ fontSize: 11, color: "#6B7695", fontWeight: 600 }}>REQUEST NUMBER</div>
         <div style={{ fontSize: 20, fontWeight: 800, color: C.navy, letterSpacing: 0.5 }}>{req.public_request_number}</div>
       </div>
+      <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
+        <RequestQR requestNumber={req.public_request_number} />
+      </div>
       {[
         ["Customer", req.customer_name], ["Service", serviceName],
         ["Quantity", req.quantity_approx || "—"],
@@ -35,9 +38,6 @@ export function TicketCard({ req, kind = "ticket" }) {
           <span style={{ color: "#8792A8", fontWeight: 600 }}>{l}</span><span style={{ color: C.navy, fontWeight: 600 }}>{v}</span>
         </div>
       ))}
-      <div style={{ display: "flex", justifyContent: "center", margin: "16px 0" }}>
-        <RequestQR requestNumber={req.public_request_number} />
-      </div>
       <div style={{ marginTop: 4, textAlign: "center", fontSize: 11.5, color: "#8792A8" }}>
         {phone && `${phone} · `}Kisii, Nyanchwa, near Kisii Eye Hospital<br />Track anytime under Track Request on our site.
       </div>

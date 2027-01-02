@@ -3,11 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import { LogIn, Loader2, CheckCircle2, Circle, MessageCircle, Phone, Copy, Check, Download, History, Settings, LogOut, ChevronRight, ChevronDown, ArrowLeft, Star, Share2 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
-import { BRAND, C, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
+import { serviceLabel, BRAND, C, STATUS_FLOW, fmtDate, fmtDateTime } from "../lib/constants";
 import { Field, TextInput, PasswordInput, Button, Section, Eyebrow, H2, Badge, Avatar, Spinner, EmptyState } from "../components/UI";
 import { RequestQR } from "../components/RequestQR";
 import { downloadTicketPdf, shareTicketPdf } from "../lib/generatePdf";
-import { ReturnPreferencePicker, ReviewModal } from "../components/TrackExtras";
+import { ReturnPreferencePicker, ReviewModal, SomeoneElse } from "../components/TrackExtras";
 import { SavedDetailsCard } from "../components/SavedDetailsCard";
 
 const SESSION_KEY = "kings-customer"; // sessionStorage: signed out when the tab closes
@@ -187,7 +187,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
 
   const details = [
     ["Customer", record.customer_name],
-    ["Service", record.custom_service ? `Other — ${record.custom_service}` : record.service_name],
+    ["Service", serviceLabel(record.service_name, record.custom_service)],
     ["Quantity", record.quantity_approx || "—"],
     ["Pickup / Drop-off", record.fulfillment_type === "pickup" ? `Pickup — ${record.pickup_area || ""}` : "Drop-off at shop"],
     ["Date", fmtDate(record.created_at)],
@@ -277,6 +277,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
               </div>
             );
           })}
+          {!["completed", "cancelled"].includes(record.status) && <SomeoneElse key={record.public_request_number} record={record} phone={account.phone} onSaved={onUpdated} />}
           {record.status === "completed" && <Button variant="primary" full onClick={() => setShowReview(true)} style={{ marginTop: 10 }}><Star size={16} /> Leave a Review</Button>}
             </div>
           )}
@@ -288,7 +289,7 @@ function Portal({ record, requests, account, token, onSelect, onLogOut, onUpdate
           </div>
         )}
         {record.status === "ready" && (
-          <ReturnPreferencePicker key={record.public_request_number} requestNumber={record.public_request_number} phone={account.phone} current={record.return_method} />
+          <ReturnPreferencePicker key={`${record.public_request_number}-${record.return_method}`} requestNumber={record.public_request_number} phone={account.phone} current={record.return_method} onSet={onUpdated} />
         )}
 
         <div style={card}>

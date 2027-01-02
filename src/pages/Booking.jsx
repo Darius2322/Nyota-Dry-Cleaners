@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Check, ChevronLeft, ChevronRight, Loader2, AlertCircle, Phone, MessageCircle, MapPin, Zap, LocateFixed, PencilLine } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { C, BRAND, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, normalizeKenyanPhone } from "../lib/constants";
+import { C, BRAND, normalizeKenyanPhone } from "../lib/constants";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
 import { Button, Chip, Field, TextInput, TextArea, Select, Section, Eyebrow, H2, Spinner } from "../components/UI";
 import { SERVICES as SERVICE_ICONS } from "./Services";
@@ -10,6 +10,9 @@ import { readSaved, writeSaved, customerToken, pickDetails, usable } from "../li
 import { useAreas, isBlocked } from "../lib/areas";
 import { AreaPicker } from "../components/AreaPicker";
 import { ReturningCustomer } from "../components/ReturningCustomer";
+import { ServiceDetails } from "../components/ServiceDetails";
+import { combine, emptyDetail } from "../lib/serviceDetails";
+import { locate } from "../lib/locate";
 
 const STEP_LABELS = ["Service", "Details", "Fulfillment", "Contact", "Review"];
 
@@ -44,7 +47,9 @@ function StepProgress({ step }) {
 const DRAFT_KEY = "nyota-booking-draft"; // sessionStorage only — survives an accidental refresh, cleared on submit
 
 export default function Booking() {
-  const { waHref, telHref } = useBusinessSettings();
+  const { waHref, telHref, settings } = useBusinessSettings();
+  const address = settings.address || "Kisii, Nyanchwa, near Kisii Eye Hospital";
+  const mapsUrl = settings.maps_url;
   const nav = useNavigate();
   const [params] = useSearchParams();
   const preselect = params.get("service");
@@ -65,21 +70,15 @@ export default function Booking() {
 
   const [data, setData] = useState(() => {
     try {
-      const saved = sessionStorage.getItem(DRAFT_KEY);
-      if (saved) return JSON.parse(saved);
+      const saved = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+      // a draft from before several services could be chosen is started afresh
+      if (saved?.serviceSlugs) return saved;
     } catch {}
     return {
-      serviceSlug: preselect || "",
+      serviceSlugs: preselect ? [preselect] : [],
+      details: {}, // answers per service, keyed by slug
       customService: "",
-      quantityApprox: "",
-      quantityUnsure: false,
-      items: [], // [{name, quantity, isCustom, notes}]
-      customItemText: "",
-      weightApprox: "",
-      weightUnsure: false,
       specialCare: "",
-      stains: [],
-      stainOther: "",
       generalNotes: "",
       fulfillment: "dropoff",
       pickupArea: "",
@@ -95,11 +94,11 @@ export default function Booking() {
       pickupLng: null,
       pickupAccuracy: null,
       locationMode: "",
+      doorNumber: "",
+      place: "",
       name: "",
       phone: "",
       email: "",
-      material: "",
-      customMaterial: "",
       hasCollector: false,
       collectorName: "",
       collectorPhone: "",
@@ -186,6 +185,23 @@ export default function Booking() {
     );
   }
 
+  // Which county and constituency is the pin in? Needed for closed areas.
+  const [finding, setFinding] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  useEffect(() => {
+    if (data.locationMode !== "gps" || data.pickupLat == null) return;
+    let current = true;
+    setFinding(true);
+    locate(data.pickupLat, data.pickupLng).catch(() => null).then((area) => {
+      if (!current) return;
+      setFinding(false);
+      setNotFound(!area);
+      if (area) setData((d) => (d.pickupCounty === area.county && d.pickupConstituency === area.constituency ? d
+        : { ...d, pickupCounty: area.county, pickupConstituency: area.constituency, pickupWard: "" }));
+    });
+    return () => { current = false; };
+  }, [data.locationMode, data.pickupLat, data.pickupLng]);
+
   useEffect(() => {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(data));
   }, [data]);
@@ -199,25 +215,20 @@ export default function Booking() {
   }, []);
 
   const set = (k, v) => setData((d) => ({ ...d, [k]: v }));
-  const toggleItemType = (name) =>
-    setData((d) => {
-      const exists = d.items.find((i) => i.name === name);
-      return { ...d, items: exists ? d.items.filter((i) => i.name !== name) : [...d.items, { name, quantity: "", isCustom: false }] };
-    });
-  const setItemQty = (name, qty) => setData((d) => ({ ...d, items: d.items.map((i) => (i.name === name ? { ...i, quantity: qty } : i)) }));
-  const addCustomItem = () => {
-    if (!data.customItemText.trim()) return;
-    setData((d) => ({ ...d, items: [...d.items, { name: d.customItemText.trim(), quantity: "", isCustom: true }], customItemText: "" }));
-  };
-  const removeItem = (idx) => setData((d) => ({ ...d, items: d.items.filter((_, i) => i !== idx) }));
-  const toggleStain = (s) => setData((d) => ({ ...d, stains: d.stains.includes(s) ? d.stains.filter((x) => x !== s) : [...d.stains, s] }));
+  const toggleService = (slug) => setData((d) => ({ ...d, serviceSlugs: d.serviceSlugs.includes(slug) ? d.serviceSlugs.filter((x) => x !== slug) : [...d.serviceSlugs, slug] }));
+  const setDetail = (slug, patch) => setData((d) => ({ ...d, details: { ...d.details, [slug]: { ...emptyDetail(), ...d.details[slug], ...patch } } }));
 
-  const service = services.find((s) => s.slug === data.serviceSlug);
+  const chosen = services.filter((s) => data.serviceSlugs.includes(s.slug));
+  const otherChosen = data.serviceSlugs.includes("other");
+  // One service is stored as itself; several go in as a combined name.
+  const serviceName = chosen.map((s) => (s.slug === "other" ? `Other: ${data.customService.trim()}` : s.name)).join(" + ");
+  const combined = combine(chosen, data.details);
   const normalizedPhone = normalizeKenyanPhone(data.phone);
 
   const mode = data.locationMode || (data.pickupArea && data.pickupLocation ? "manual" : "");
   const areaClosed = !!data.pickupCounty && isBlocked(blocked, data.pickupCounty, data.pickupConstituency);
-  const addressOk = !!areas?.[data.pickupCounty]?.[data.pickupConstituency] && !areaClosed
+  const areaKnown = !!areas?.[data.pickupCounty]?.[data.pickupConstituency];
+  const addressOk = areaKnown && !areaClosed
     && (mode === "gps" ? data.pickupLat != null : mode === "manual" ? !!(data.pickupArea.trim() && data.pickupLocation.trim()) : false);
   const hasTiming = !!(data.pickupNow || (data.pickupDate && data.pickupTime.trim()));
   const contactOk = data.name.trim().length > 1 && normalizedPhone.length >= 12;
@@ -225,12 +236,12 @@ export default function Booking() {
   const quick = (hasSaved || signedIn) && contactOk && (data.fulfillment === "dropoff" || addressOk);
 
   function canNext() {
-    if (step === 0) return !!data.serviceSlug && (data.serviceSlug !== "other" || data.customService.trim().length > 2);
+    if (step === 0) return chosen.length > 0 && (!otherChosen || data.customService.trim().length > 2);
     if (step === 2) return data.fulfillment === "dropoff" || (addressOk && hasTiming);
-    if (step === 3) return contactOk;
+    if (step === 3) return contactOk && (!data.hasCollector || data.collectorName.trim().length > 1);
     return true;
   }
-  const canSubmit = contactOk && (data.fulfillment === "dropoff" || (addressOk && hasTiming));
+  const canSubmit = chosen.length > 0 && contactOk && (data.fulfillment === "dropoff" || (addressOk && hasTiming));
   const goNext = () => setStep((s) => (quick && s >= 1 ? 4 : s + 1));
   const goBack = () => setStep((s) => (quick && s >= 2 ? 1 : s - 1));
 
@@ -239,11 +250,15 @@ export default function Booking() {
     setSubmitting(true);
     setError("");
     try {
-      const stainNotes = [...data.stains, data.stainOther.trim()].filter(Boolean).join(", ");
       const isPickup = data.fulfillment === "pickup";
-      // With a shared GPS pin the typed address is optional, so fill it from the chosen area.
-      const pickupArea = data.pickupArea.trim() || data.pickupWard || data.pickupConstituency;
-      const pickupLocation = data.pickupLocation.trim() || "Precise location shared (see map)";
+      const gps = mode === "gps";
+      // With a shared GPS pin only a door number or place is typed; the area comes from the pin.
+      const pickupArea = (!gps && data.pickupArea.trim()) || data.pickupWard || data.pickupConstituency;
+      const pickupLocation = gps
+        ? [data.doorNumber.trim() && `Door ${data.doorNumber.trim()}`, data.place.trim()].filter(Boolean).join(", ") || "Precise location shared (see map)"
+        : data.pickupLocation.trim();
+      const many = chosen.length > 1;
+      const notes = [data.generalNotes.trim(), combined.finish && `Return: ${combined.finish}`].filter(Boolean).join("\n");
 
       let preferredDateTime = null;
       if (isPickup && data.pickupNow) {
@@ -266,34 +281,34 @@ export default function Booking() {
         p_customer_name: data.name.trim(),
         p_phone_display: data.phone.trim(),
         p_email: data.email.trim() || null,
-        p_service_id: service ? service.id : null,
-        p_custom_service: data.serviceSlug === "other" ? data.customService.trim() : null,
-        p_quantity_approx: data.quantityUnsure ? "Not sure" : data.quantityApprox.trim() || null,
-        p_weight_approx: data.weightUnsure ? "Not sure" : data.weightApprox.trim() || null,
+        p_service_id: many ? null : chosen[0].id,
+        p_custom_service: many ? serviceName : otherChosen ? data.customService.trim() : null,
+        p_quantity_approx: combined.quantity || null,
+        p_weight_approx: combined.weight || null,
         p_special_care: data.specialCare.trim() || null,
-        p_stain_notes: stainNotes || null,
-        p_general_notes: data.generalNotes.trim() || null,
+        p_stain_notes: combined.stains || null,
+        p_general_notes: notes || null,
         p_fulfillment_type: data.fulfillment,
         p_pickup_area: isPickup ? pickupArea : null,
         p_pickup_location: isPickup ? pickupLocation : null,
-        p_pickup_directions: isPickup ? data.pickupDirections.trim() : null,
+        p_pickup_directions: isPickup && !gps ? data.pickupDirections.trim() : null,
         p_pickup_date: isPickup && !data.pickupNow ? data.pickupDate : null,
         p_pickup_time: isPickup && !data.pickupNow ? data.pickupTime.trim() : null,
         p_pickup_now: isPickup ? !!data.pickupNow : false,
         p_preferred_pickup_datetime: preferredDateTime,
-        p_pickup_lat: isPickup ? data.pickupLat : null,
-        p_pickup_lng: isPickup ? data.pickupLng : null,
-        p_pickup_accuracy_m: isPickup ? data.pickupAccuracy : null,
+        p_pickup_lat: isPickup && gps ? data.pickupLat : null,
+        p_pickup_lng: isPickup && gps ? data.pickupLng : null,
+        p_pickup_accuracy_m: isPickup && gps ? data.pickupAccuracy : null,
         p_pickup_county: isPickup ? data.pickupCounty || null : null,
         p_pickup_constituency: isPickup ? data.pickupConstituency.trim() || null : null,
         p_pickup_ward: isPickup ? data.pickupWard.trim() || null : null,
-        p_material: data.material === "Other" ? "Other" : data.material || null,
-        p_custom_material: data.material === "Other" ? data.customMaterial.trim() || null : null,
+        p_material: combined.material ? "Other" : null,
+        p_custom_material: combined.material || null,
         p_collector_name: data.hasCollector ? data.collectorName.trim() || null : null,
         p_collector_phone: data.hasCollector ? data.collectorPhone.trim() || null : null,
         p_collector_relationship: data.hasCollector ? data.collectorRelationship.trim() || null : null,
         p_collector_note: data.hasCollector ? data.collectorNote.trim() || null : null,
-        p_items: data.items.map((i) => ({ name: i.name, quantity: i.quantity || null, isCustom: i.isCustom })),
+        p_items: combined.items.map((i) => ({ name: i.name, quantity: i.quantity || null, isCustom: i.isCustom })),
         p_client_submission_id: submissionId,
       });
 
@@ -311,7 +326,7 @@ export default function Booking() {
       sessionStorage.removeItem(DRAFT_KEY);
       sessionStorage.removeItem(DRAFT_KEY + "-submission-id");
       nav(`/confirmation/${inserted.public_request_number}`, {
-        state: { requestNumber: inserted.public_request_number, phone: data.phone.trim() },
+        state: { requestNumber: inserted.public_request_number, phone: data.phone.trim(), justSubmitted: true },
       });
     } catch (e) {
       console.error(e);
@@ -384,7 +399,7 @@ export default function Booking() {
           <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 12, padding: 12, marginBottom: 18, fontSize: 13, color: "#0C5C31" }}>
             <b>Your details are filled in.</b> {quick ? "Choose your service and items, then send." : "Just tap Continue, or change anything."}
             <div style={{ display: "flex", gap: 14, marginTop: 8 }}>
-              {data.serviceSlug && [["Change address", 2], ["Change name or phone", 3]].map(([label, to]) => (
+              {data.serviceSlugs.length > 0 && [["Change address", 2], ["Change name or phone", 3]].map(([label, to]) => (
                 <button key={to} type="button" onClick={() => setStep(to)} style={{ background: "none", border: "none", padding: 0, fontWeight: 700, color: C.royal, cursor: "pointer", fontSize: 13 }}>{label}</button>
               ))}
               <button type="button" onClick={forgetSaved} style={{ background: "none", border: "none", padding: 0, fontWeight: 700, color: "#B23131", cursor: "pointer", fontSize: 13 }}>Forget them</button>
@@ -394,19 +409,22 @@ export default function Booking() {
 
         {step === 0 && (
           <div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12 }}>
+            <div style={{ fontSize: 13, color: "#6B7695", marginBottom: 10 }}>Choose one or more.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(130px,1fr))", gap: 12 }}>
               {services.map((s) => {
                 const meta = SERVICE_ICONS.find((x) => x.id === s.slug) || {};
                 const Icon = meta.icon;
+                const on = data.serviceSlugs.includes(s.slug);
                 return (
-                  <div key={s.id} onClick={() => set("serviceSlug", s.slug)} style={{ cursor: "pointer", borderRadius: 12, padding: 16, border: `2px solid ${data.serviceSlug === s.slug ? C.royal : "#E7ECF6"}`, background: data.serviceSlug === s.slug ? C.paleBlue : "#fff", textAlign: "center" }}>
+                  <button type="button" key={s.id} aria-pressed={on} onClick={() => toggleService(s.slug)} style={{ position: "relative", cursor: "pointer", borderRadius: 12, padding: 16, border: `2px solid ${on ? C.royal : "#E7ECF6"}`, background: on ? C.paleBlue : "#fff", textAlign: "center" }}>
+                    {on && <span style={{ position: "absolute", top: 7, right: 7, width: 20, height: 20, borderRadius: "50%", background: C.royal, display: "flex", alignItems: "center", justifyContent: "center" }}><Check size={13} color="#fff" /></span>}
                     {Icon && <Icon size={22} color={C.royal} style={{ marginBottom: 8 }} />}
                     <div style={{ fontSize: 13, fontWeight: 700, color: C.navy }}>{s.name}</div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
-            {data.serviceSlug === "other" && (
+            {otherChosen && (
               <div style={{ marginTop: 18 }}>
                 <Field label="Tell us what service you need" required>
                   <TextArea value={data.customService} onChange={(e) => set("customService", e.target.value)} placeholder="Describe the laundry service you need..." />
@@ -418,65 +436,12 @@ export default function Booking() {
 
         {step === 1 && (
           <div>
-            <SectionHeading>Item Details</SectionHeading>
-            <Field label="Material / Fabric" hint="Optional — helps us clean it correctly">
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-                {MATERIAL_TYPES.map((m) => <Chip key={m} active={data.material === m} onClick={() => set("material", data.material === m ? "" : m)}>{m}</Chip>)}
-                <Chip active={data.material === "Other"} onClick={() => set("material", data.material === "Other" ? "" : "Other")}>Other</Chip>
-              </div>
-              {data.material === "Other" && (
-                <TextInput value={data.customMaterial} onChange={(e) => set("customMaterial", e.target.value)} placeholder="Describe the material" />
-              )}
-            </Field>
-
-            <Field label={data.serviceSlug === "carpet-cleaning" ? "Approximate carpet size" : "Approximate quantity"} hint={data.serviceSlug === "carpet-cleaning" ? 'e.g. "Large living room rug, about 3x4m"' : 'Rough numbers are fine, e.g. "17" or "a basketful"'}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <TextInput value={data.quantityApprox} disabled={data.quantityUnsure} onChange={(e) => set("quantityApprox", e.target.value)} placeholder="e.g. 17" />
-                <Chip active={data.quantityUnsure} onClick={() => set("quantityUnsure", !data.quantityUnsure)}>Not sure</Chip>
-              </div>
-            </Field>
-
-            <Field label="Type of clothing / items" hint="Select all that apply, or add your own">
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-                {ITEM_TYPES.map((t) => <Chip key={t} active={!!data.items.find((i) => i.name === t)} onClick={() => toggleItemType(t)}>{t}</Chip>)}
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <TextInput value={data.customItemText} onChange={(e) => set("customItemText", e.target.value)} placeholder="Other item — e.g. 2 school sweaters" />
-                <Button variant="subtle" onClick={addCustomItem}>Add</Button>
-              </div>
-              {data.items.length > 0 && (
-                <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 6 }}>
-                  {data.items.map((it, idx) => (
-                    <div key={idx} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <div style={{ flex: 1, fontSize: 13, color: C.navy, fontWeight: 600 }}>{it.name}</div>
-                      <TextInput value={it.quantity} onChange={(e) => setItemQty(it.name, e.target.value)} placeholder="qty" style={{ width: 90 }} />
-                      <button onClick={() => removeItem(idx)} style={{ background: "none", border: "none", color: "#B23131", cursor: "pointer", fontSize: 12 }}>Remove</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Field>
-
-            <Field label="Approximate weight" hint='Optional — e.g. "4.5 kg"'>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                <TextInput value={data.weightApprox} disabled={data.weightUnsure} onChange={(e) => set("weightApprox", e.target.value)} placeholder="e.g. 4.5 kg" />
-                <Chip active={data.weightUnsure} onClick={() => set("weightUnsure", !data.weightUnsure)}>Not sure</Chip>
-              </div>
-            </Field>
-
-            <SectionHeading>Additional Details</SectionHeading>
+            {chosen.map((sv) => <ServiceDetails key={sv.slug} service={sv} value={data.details[sv.slug]} onChange={(patch) => setDetail(sv.slug, patch)} />)}
+            <SectionHeading>Anything else?</SectionHeading>
             <Field label="Special care instructions" hint="Optional">
-              <TextArea value={data.specialCare} onChange={(e) => set("specialCare", e.target.value)} placeholder="e.g. Please handle the white dress separately." />
+              <TextArea value={data.specialCare} onChange={(e) => set("specialCare", e.target.value)} />
             </Field>
-
-            <Field label="Any stains or special concerns?" hint="Select any that apply, or describe below">
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
-                {STAIN_TYPES.map((s) => <Chip key={s} active={data.stains.includes(s)} onClick={() => toggleStain(s)}>{s}</Chip>)}
-              </div>
-              <TextInput value={data.stainOther} onChange={(e) => set("stainOther", e.target.value)} placeholder="Describe — e.g. red wine stain on the front" />
-            </Field>
-
-            <Field label="Anything else we should know?" hint="Optional">
+            <Field label="Notes" hint="Optional">
               <TextArea value={data.generalNotes} onChange={(e) => set("generalNotes", e.target.value)} />
             </Field>
           </div>
@@ -495,9 +460,10 @@ export default function Booking() {
               <div style={{ background: C.paleBlue, borderRadius: 12, padding: 18 }}>
                 <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
                   <MapPin size={18} color={C.royal} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <div style={{ fontSize: 13.5, color: "#4A5578" }}>Bring your laundry to {BRAND}, Kisii, Nyanchwa, near Kisii Eye Hospital.</div>
+                  <div style={{ fontSize: 13.5, color: "#4A5578" }}>Bring your laundry to {BRAND}, {address}.</div>
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  <Button variant="primary" onClick={() => window.open(mapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`, "_blank")}><MapPin size={15} /> Open in Maps</Button>
                   {telHref && <Button variant="secondary" onClick={() => window.open(telHref)}><Phone size={15} /> Call for Directions</Button>}
                   {waHref() && <Button variant="whatsapp" onClick={() => window.open(waHref(`Hello ${BRAND}, could you send me directions to your shop?`), "_blank")}><MessageCircle size={15} /> WhatsApp for Directions</Button>}
                 </div>
@@ -514,9 +480,9 @@ export default function Booking() {
 
                 {mode === "gps" && (
                   <div style={{ marginBottom: 16 }}>
-                    {locating ? <div style={{ fontSize: 13, color: C.royal }}><Loader2 size={15} className="spin" /> Getting your location…</div> : data.pickupLat != null ? (
-                      <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 10, padding: 12, fontSize: 13, color: "#0C7A3D", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                        <span>📍 Location captured{data.pickupAccuracy ? `, within about ${Math.round(data.pickupAccuracy)}m` : ""}</span>
+                    {locating || (data.pickupLat != null && finding) ? <div style={{ fontSize: 13, color: C.royal }}><Loader2 size={15} className="spin" /> Getting your location…</div> : data.pickupLat != null ? (
+                      <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 10, padding: 12, fontSize: 13, color: "#0C7A3D", fontWeight: 700, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <span>📍 Location captured</span>
                         <button type="button" onClick={useMyLocation} style={{ background: "none", border: "none", color: "#0C7A3D", fontWeight: 700, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}>Update</button>
                       </div>
                     ) : <Button variant="secondary" full onClick={useMyLocation}><LocateFixed size={15} /> Try again</Button>}
@@ -524,14 +490,24 @@ export default function Booking() {
                   </div>
                 )}
 
-                {mode && (
+                {mode === "gps" && data.pickupLat != null && !finding && (
+                  <>
+                    {/* only asked when the pin can't be matched to an area */}
+                    {notFound && <AreaPicker areas={areas} blocked={blocked} failed={areasFailed} county={data.pickupCounty} constituency={data.pickupConstituency} ward={data.pickupWard} onChange={(patch) => setData((d) => ({ ...d, ...patch }))} />}
+                    {areaClosed && <div role="alert" style={{ color: "#B23131", fontSize: 13.5, fontWeight: 700, marginBottom: 14 }}>Sorry, we don't pick up from {data.pickupConstituency || data.pickupCounty}.</div>}
+                    <Field label="Door number"><TextInput aria-label="Door number" value={data.doorNumber} onChange={(e) => set("doorNumber", e.target.value)} /></Field>
+                    <Field label="Place"><TextInput aria-label="Place" value={data.place} onChange={(e) => set("place", e.target.value)} /></Field>
+                  </>
+                )}
+
+                {mode === "manual" && (
                   <>
                     <AreaPicker areas={areas} blocked={blocked} failed={areasFailed} county={data.pickupCounty} constituency={data.pickupConstituency} ward={data.pickupWard} onChange={(patch) => setData((d) => ({ ...d, ...patch }))} />
                     {areaClosed && <div role="alert" style={{ color: "#B23131", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>We don't pick up from that area at the moment. Choose another area, or drop off.</div>}
-                    <Field label="Pickup area / estate" required={mode === "manual"} hint={mode === "gps" ? "Optional" : 'e.g. "Nyanchwa" or "Daraja Mbili"'}>
+                    <Field label="Pickup area / estate" required hint='e.g. "Nyanchwa" or "Daraja Mbili"'>
                       <TextInput value={data.pickupArea} onChange={(e) => set("pickupArea", e.target.value)} placeholder="Area" />
                     </Field>
-                    <Field label="Specific pickup location" required={mode === "manual"} hint={mode === "gps" ? "Optional, e.g. the colour of your gate" : "Landmark or detailed place name"}>
+                    <Field label="Specific pickup location" required hint="Landmark or detailed place name">
                       <TextInput value={data.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} placeholder="e.g. Near Kisii Eye Hospital, blue gate" />
                     </Field>
                     <Field label="Additional pickup directions" hint="Optional">
@@ -541,7 +517,7 @@ export default function Booking() {
                 )}
 
                 {timing}
-                <div style={{ fontSize: 12.5, color: "#8792A8", marginTop: -6, marginBottom: 14 }}>We'll contact you to confirm the pickup details.</div>
+                {mode !== "gps" && <div style={{ fontSize: 12.5, color: "#8792A8", marginTop: -6, marginBottom: 14 }}>We'll contact you to confirm the pickup details.</div>}
                 {saveBox}
               </>
             )}
@@ -560,13 +536,13 @@ export default function Booking() {
             {saveBox}
 
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid #EDF1F8" }}>
-              <Chip active={data.hasCollector} onClick={() => set("hasCollector", !data.hasCollector)}>Someone Else Will Hand Over / Collect</Chip>
+              <Chip active={data.hasCollector} onClick={() => set("hasCollector", !data.hasCollector)}>Somebody else will collect</Chip>
               {data.hasCollector && (
                 <div style={{ marginTop: 14 }}>
                   <div style={{ fontSize: 12.5, color: "#8792A8", marginBottom: 12 }}>
                     Your details above stay the ones we use to verify and track this request — this is just so our team knows who to expect in person.
                   </div>
-                  <Field label="Their name"><TextInput value={data.collectorName} onChange={(e) => set("collectorName", e.target.value)} placeholder="e.g. John Otieno" /></Field>
+                  <Field label="Their name" required><TextInput value={data.collectorName} onChange={(e) => set("collectorName", e.target.value)} placeholder="e.g. John Otieno" /></Field>
                   <Field label="Their phone number" hint="Optional"><TextInput value={data.collectorPhone} onChange={(e) => set("collectorPhone", e.target.value)} placeholder="07XX XXX XXX" /></Field>
                   <Field label="Relationship" hint='Optional — e.g. "Brother", "Colleague"'><TextInput value={data.collectorRelationship} onChange={(e) => set("collectorRelationship", e.target.value)} /></Field>
                   <Field label="Note" hint="Optional"><TextArea value={data.collectorNote} onChange={(e) => set("collectorNote", e.target.value)} placeholder="e.g. John will hand over the clothes for me." /></Field>
@@ -581,22 +557,24 @@ export default function Booking() {
             {quick && data.fulfillment === "pickup" && timing}
             <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 22 }}>
               {[
-                ["Service", data.serviceSlug === "other" ? `Other — ${data.customService}` : service?.name],
-                ["Quantity", data.quantityUnsure ? "Not sure" : data.quantityApprox || "—"],
-                ["Items", data.items.map((i) => `${i.name}${i.quantity ? ` (${i.quantity})` : ""}`).join(", ") || "—"],
-                ["Weight", data.weightUnsure ? "Not sure" : data.weightApprox || "—"],
+                ["Service", serviceName],
+                ["Quantity", combined.quantity || "—"],
+                ["Items", combined.items.map((i) => `${i.name}${i.quantity ? ` (${i.quantity})` : ""}`).join(", ") || "—"],
+                ...(combined.material ? [["Material", combined.material]] : []),
+                ...(combined.weight ? [["Weight", combined.weight]] : []),
+                ...(combined.stains ? [["Stains", combined.stains]] : []),
+                ...(combined.finish ? [["Return", combined.finish]] : []),
                 ["Special care", data.specialCare || "—"],
-                ["Stains", [...data.stains, data.stainOther].filter(Boolean).join(", ") || "—"],
                 ["Notes", data.generalNotes || "—"],
                 ["Fulfillment", data.fulfillment === "dropoff" ? "Drop-off at shop" : "Pickup"],
                 ...(data.fulfillment === "pickup" ? [
                   ...(data.pickupCounty ? [["County", [data.pickupCounty, data.pickupConstituency, data.pickupWard].filter(Boolean).join(" / ")]] : []),
-                  ["Pickup area", data.pickupArea || "—"], ["Pickup location", data.pickupLocation || "Precise location"],
-                  ["Directions", data.pickupDirections || "—"],
+                  ...(mode === "gps"
+                    ? [["Door number", data.doorNumber || "—"], ["Place", data.place || "—"]]
+                    : [["Pickup area", data.pickupArea || "—"], ["Pickup location", data.pickupLocation || "—"], ["Directions", data.pickupDirections || "—"]]),
                   ["Pickup timing", data.pickupNow ? "🔴 As soon as possible (Pick Now)" : hasTiming ? `${data.pickupDate} ${data.pickupTime}` : "Choose above"],
-                  ...(data.pickupLat != null ? [["Precise location", "Captured ✓"]] : []),
+                  ...(mode === "gps" ? [["Precise location", "Captured ✓"]] : []),
                 ] : []),
-                ["Material", data.material === "Other" ? data.customMaterial || "—" : data.material || "—"],
                 ["Name", data.name], ["Phone", data.phone], ["Email", data.email || "—"],
                 ...(data.hasCollector ? [["Collector", [data.collectorName, data.collectorRelationship].filter(Boolean).join(" — ") || "—"]] : []),
               ].map(([label, val], i) => (

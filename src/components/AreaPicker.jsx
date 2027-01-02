@@ -14,13 +14,13 @@ export function AreaPicker({ areas, blocked, failed, county, constituency, ward,
       <Field label="County" required>
         <Select aria-label="County" value={areas[county] ? county : ""} onChange={(e) => onChange({ pickupCounty: e.target.value, pickupConstituency: "", pickupWard: "" })}>
           <option value="">Choose county…</option>
-          {Object.keys(areas).map((c) => <option key={c} value={c} disabled={countyClosed(c)}>{c}{countyClosed(c) ? " (no pickup)" : ""}</option>)}
+          {Object.keys(areas).map((c) => <option key={c} value={c} disabled={countyClosed(c)}>{c}{countyClosed(c) ? " — we don't pick up here" : ""}</option>)}
         </Select>
       </Field>
       <Field label="Constituency" required>
         <Select aria-label="Constituency" disabled={!constituencies.length} value={wards.length ? constituency : ""} onChange={(e) => onChange({ pickupConstituency: e.target.value, pickupWard: "" })}>
           <option value="">{constituencies.length ? "Choose constituency…" : "Choose a county first"}</option>
-          {constituencies.map((c) => <option key={c} value={c} disabled={isBlocked(blocked, county, c)}>{c}{isBlocked(blocked, county, c) ? " (no pickup)" : ""}</option>)}
+          {constituencies.map((c) => <option key={c} value={c} disabled={isBlocked(blocked, county, c)}>{c}{isBlocked(blocked, county, c) ? " — we don't pick up here" : ""}</option>)}
         </Select>
       </Field>
       <Field label="Ward" hint="Optional">

@@ -77,6 +77,51 @@ export function ReturnPreferencePicker({ requestNumber, phone, current, onSet })
   );
 }
 
+// Plans change: the customer can name someone to collect at any time before it's done.
+export function SomeoneElse({ record, phone, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [number, setNumber] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const chosen = record.return_method === "send_someone" ? record.return_collector_name : record.return_method ? "" : record.collector_name;
+
+  async function save(method) {
+    if (method === "send_someone" && name.trim().length < 2) { setErr("Enter their name."); return; }
+    setBusy(true);
+    setErr("");
+    const { data, error } = await supabase.rpc("set_return_preference", {
+      p_request_number: record.public_request_number, p_phone: phone, p_method: method,
+      p_collector_name: method === "send_someone" ? name.trim() : null,
+      p_collector_phone: method === "send_someone" ? number.trim() : null,
+    });
+    setBusy(false);
+    if (error || data === false) { setErr("Couldn't save. Please try again or WhatsApp us."); return; }
+    setOpen(false);
+    onSaved?.();
+  }
+
+  return (
+    <div style={{ marginTop: 12 }}>
+      {chosen && (
+        <div role="status" style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 12, padding: 12, marginBottom: 8, fontSize: 13.5, color: "#0C5C31", display: "flex", justifyContent: "space-between", gap: 10 }}>
+          <span><b>{chosen}</b> will collect it.</span>
+          <button type="button" disabled={busy} onClick={() => save("customer_pickup")} style={{ background: "none", border: "none", padding: 0, color: "#B23131", fontWeight: 700, cursor: "pointer", fontSize: 12.5, whiteSpace: "nowrap" }}>I'll collect</button>
+        </div>
+      )}
+      <Button variant="secondary" full onClick={() => setOpen((v) => !v)}><Send size={16} /> Somebody else will collect</Button>
+      {open && (
+        <div style={{ marginTop: 10 }}>
+          <Field label="Their name" required><TextInput aria-label="Collector name" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Their phone number" hint="Optional"><TextInput aria-label="Collector phone" value={number} onChange={(e) => setNumber(e.target.value)} /></Field>
+          <Button variant="primary" full disabled={busy} onClick={() => save("send_someone")}>{busy ? "Saving…" : "Save"}</Button>
+        </div>
+      )}
+      {err && <div style={{ color: "#B23131", fontSize: 12.5, marginTop: 8 }}>{err}</div>}
+    </div>
+  );
+}
+
 export function ReviewModal({ requestNumber, serviceName, onClose }) {
   const [name, setName] = useState("");
   const [rating, setRating] = useState(5);

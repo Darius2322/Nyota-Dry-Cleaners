@@ -8,6 +8,7 @@ import { Button, Section, H2, Chip, Spinner, EmptyState } from "../components/UI
 import { SignInCard } from "../components/SignInCard";
 import { Badge } from "../components/UI";
 import { TicketCard, DocumentActions } from "../components/Ticket";
+import { Success } from "../components/Success";
 
 export default function Confirmation() {
   const { waHref } = useBusinessSettings();
@@ -19,6 +20,7 @@ export default function Confirmation() {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [celebrate, setCelebrate] = useState(!!location.state?.justSubmitted);
 
   useEffect(() => {
     (async () => {
@@ -37,6 +39,15 @@ export default function Confirmation() {
     setTimeout(() => setCopied(false), 1800);
   }
 
+  function viewDetails() {
+    setCelebrate(false);
+    window.scrollTo(0, 0);
+    // so a refresh doesn't play the animation again
+    nav(location.pathname, { replace: true, state: { ...location.state, justSubmitted: false } });
+  }
+
+  // The request is already in, so the tick shows even while its details load.
+  if (celebrate) return <Success title="Request sent!" detail={requestNumber} actionLabel="View details" onDone={viewDetails} />;
   if (loading) return <Spinner label="Loading your confirmation…" />;
   if (!record) return <EmptyState title="We couldn't load that confirmation" desc="Try tracking your request instead using your request number and phone." />;
 
