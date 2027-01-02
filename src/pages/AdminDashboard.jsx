@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   LayoutDashboard, ClipboardList, Users, Image as ImageIcon, Star, Truck,
   Settings, FileClock, LogOut, MessageCircle, ShieldCheck, Loader2, Menu, X,
-  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet, Contact, BarChart3, ArrowUpDown, Link as LinkIcon, MapPinOff,
+  Sparkles, Inbox, FileText, Copy, Building2, Phone, Clock, Share2, Check, ChevronRight, Wallet, Contact, BarChart3, ArrowUpDown, Link as LinkIcon, MapPinOff, Send, Briefcase,
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useStaffSession, signOut } from "../lib/auth";
@@ -20,23 +20,32 @@ import { LinksSettings } from "../components/LinksSettings";
 import { Success } from "../components/Success";
 import { WorkerProfile } from "../components/WorkerProfile";
 import { AreaSettings } from "../components/AreaSettings";
+import { can } from "../lib/access";
+import { AutoAssign } from "../components/AutoAssign";
+import { MessagesTab } from "../components/Messages";
+import { MyJobs } from "./WorkerDashboard";
 
+// [key, label, icon, permission]. "admin" is never granted to anyone else; null is for all managers and workers.
 const NAV = [
-  ["dashboard", "Dashboard", LayoutDashboard],
-  ["requests", "Requests", ClipboardList],
-  ["customers", "Customers", Contact],
-  ["pickups", "Pickup & Delivery", Truck],
-  ["payments", "Payments", Wallet],
-  ["analytics", "Analytics", BarChart3],
-  ["workers", "Workers", Users],
-  ["services", "Services", Sparkles],
-  ["gallery", "Gallery", ImageIcon],
-  ["reviews", "Reviews", Star],
-  ["feedback", "Feedback", Inbox],
-  ["settings", "Business Profile", Settings],
-  ["legal", "Legal Pages", FileText],
-  ["activity", "Activity Log", FileClock],
+  ["dashboard", "Dashboard", LayoutDashboard, "requests.view_all"],
+  ["myjobs", "My Jobs", Briefcase, null],
+  ["requests", "Requests", ClipboardList, "requests.view_all"],
+  ["customers", "Customers", Contact, "customers.manage"],
+  ["messages", "Messages", Send, "messages.send"],
+  ["pickups", "Pickup & Delivery", Truck, "requests.view_all"],
+  ["payments", "Payments", Wallet, "payments.view"],
+  ["analytics", "Analytics", BarChart3, "analytics.view"],
+  ["workers", "Staff", Users, "admin"],
+  ["services", "Services", Sparkles, "services.manage"],
+  ["gallery", "Gallery", ImageIcon, "gallery.manage"],
+  ["reviews", "Reviews", Star, "reviews.moderate"],
+  ["feedback", "Feedback", Inbox, "feedback.manage"],
+  ["settings", "Business Profile", Settings, "settings.manage"],
+  ["legal", "Legal Pages", FileText, "settings.manage"],
+  ["activity", "Activity Log", FileClock, "admin"],
 ];
+const ROLE_NAME = { admin: "Admin", manager: "Manager", worker: "Worker" };
+const menuFor = (profile) => NAV.filter(([key, , , need]) => (key === "myjobs" ? profile.role !== "admin" : can(profile, need)));
 
 // Same body-scroll-lock technique as the public site's drawer (see
 // Layout.jsx) — locks the page behind the admin drawer without losing
@@ -61,7 +70,7 @@ function useBodyScrollLock(locked) {
 export default function AdminDashboard() {
   const nav = useNavigate();
   const { loading, session, profile } = useStaffSession();
-  const [tab, setTab] = useState("dashboard");
+  const [tab, setTab] = useState(""); // "" = first screen this person has
   const [params, setParams] = useSearchParams();
   const openRequestId = params.get("request");
   const openCustomerId = params.get("customer");
@@ -76,13 +85,13 @@ export default function AdminDashboard() {
 
   useBodyScrollLock(drawerOpen);
 
+  const allowed = !!profile && profile.is_active !== false;
+  const signInPath = profile?.role === "admin" || !window.location.pathname.startsWith("/worker") ? "/admin" : "/staff";
   useEffect(() => {
-    if (!loading && (!session || !profile || profile.role !== "admin")) {
-      nav("/admin");
-    }
-  }, [loading, session, profile, nav]);
+    if (!loading && (!session || !allowed)) nav(window.location.pathname.startsWith("/worker") ? "/staff" : "/admin");
+  }, [loading, session, allowed, nav]);
 
-  const notifications = useNotifications(profile);
+  const notifications = useNotifications(allowed ? profile : null);
 
   useEffect(() => {
     if (!profile) return;
@@ -130,7 +139,10 @@ export default function AdminDashboard() {
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen]);
 
-  if (loading || !profile) return <Spinner label="Checking your access…" />;
+  if (loading || !allowed) return <Spinner label="Checking your access…" />;
+
+  const menu = menuFor(profile);
+  const current = menu.some(([key]) => key === tab) ? tab : profile.role === "admin" ? "dashboard" : "myjobs";
 
   const openRequest = (id) => setParams({ request: id });
   const openCustomer = (id) => setParams({ customer: id });
@@ -143,14 +155,15 @@ export default function AdminDashboard() {
     reviews: menuCounts.reviews,
     feedback: newFeedbackCount,
   };
-  const badgeTotal = Object.values(badges).reduce((s, n) => s + n, 0);
+  badges.myjobs = notifications.countOf("pickup_assigned");
+  const badgeTotal = menu.reduce((s, [key]) => s + (badges[key] || 0), 0);
   const goBack = () => (window.history.state?.idx > 0 ? nav(-1) : setParams({}));
 
-  const navItems = (closeAfter) => NAV.map(([key, label, Icon]) => (
+  const navItems = (closeAfter) => menu.map(([key, label, Icon]) => (
     <button key={key} onClick={() => { goTo(key); if (key === "requests") setRequestFilter("all"); if (closeAfter) setDrawerOpen(false); }} style={{
       display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8,
-      background: tab === key ? C.paleBlue : "none", border: "none", cursor: "pointer", textAlign: "left",
-      color: tab === key ? C.royal : C.navy, fontWeight: 600, fontSize: 13.5, marginBottom: 2, position: "relative",
+      background: current === key ? C.paleBlue : "none", border: "none", cursor: "pointer", textAlign: "left",
+      color: current === key ? C.royal : C.navy, fontWeight: 600, fontSize: 13.5, marginBottom: 2, position: "relative",
     }}>
       <Icon size={16} /> <span>{label}</span>
       {badges[key] > 0 && (
@@ -164,7 +177,7 @@ export default function AdminDashboard() {
       {/* Mobile-only top bar with hamburger — the always-visible sidebar
           below is desktop-only (hidden under 900px via the style block). */}
       <div className="admin-mobile-bar" style={{ display: "none", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderBottom: "1px solid #E7ECF6", background: "#fff", flexShrink: 0, zIndex: 40 }}>
-        <div style={{ fontWeight: 800, color: C.navy, fontSize: 15 }}>{profile.role === "admin" ? "Admin" : "Manager"}</div>
+        <div style={{ fontWeight: 800, color: C.navy, fontSize: 15 }}>{ROLE_NAME[profile.role]}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <NotificationBell {...notifications} onOpen={openRequest} />
           <button onClick={() => setDrawerOpen(true)} aria-label="Open admin menu" style={{ position: "relative", background: `linear-gradient(135deg, ${C.bright}, ${C.navy})`, border: "none", width: 36, height: 36, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" }}>
@@ -180,14 +193,14 @@ export default function AdminDashboard() {
       <div style={{ display: "flex", flex: 1, minHeight: 0 }}>
         <aside className="admin-sidebar" style={{ width: 220, background: "#fff", borderRight: "1px solid #E7ECF6", padding: "20px 12px", flexShrink: 0, overflowY: "auto" }}>
           <div style={{ padding: "0 10px 16px", fontSize: 12, color: "#8792A8", fontWeight: 700, textTransform: "uppercase" }}>
-            {profile.role === "admin" ? "Admin" : "Manager"}
+            {ROLE_NAME[profile.role]}
           </div>
           {navItems(false)}
           <div style={{ borderTop: "1px solid #EEF2F7", marginTop: 14, paddingTop: 14 }}>
             <button onClick={() => setShowChangePwd(true)} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8, background: "none", border: "none", cursor: "pointer", color: C.navy, fontWeight: 600, fontSize: 13.5 }}>
               <Settings size={16} /> Change Password
             </button>
-            <button onClick={async () => { await signOut(); nav("/admin"); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8, background: "none", border: "none", cursor: "pointer", color: "#B23131", fontWeight: 600, fontSize: 13.5 }}>
+            <button onClick={async () => { await signOut(); nav(signInPath); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8, background: "none", border: "none", cursor: "pointer", color: "#B23131", fontWeight: 600, fontSize: 13.5 }}>
               <LogOut size={16} /> Logout
             </button>
           </div>
@@ -197,22 +210,24 @@ export default function AdminDashboard() {
             <NotificationBell {...notifications} onOpen={openRequest} />
           </div>
           {openRequestId && <RequestDetail key={openRequestId} id={openRequestId} profile={profile} onBack={goBack} />}
-          {!openRequestId && openCustomerId && <CustomerProfile key={openCustomerId} id={openCustomerId} onBack={goBack} onOpenRequest={openRequest} />}
+          {!openRequestId && openCustomerId && can(profile, "customers.manage") && <CustomerProfile key={openCustomerId} id={openCustomerId} onBack={goBack} onOpenRequest={openRequest} />}
           {!openRequestId && !openCustomerId && <>
-          {tab === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
-          {tab === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
-          {tab === "customers" && <CustomersTab onOpen={openCustomer} />}
-          {tab === "analytics" && <AnalyticsTab />}
-          {tab === "pickups" && <PickupsTab profile={profile} onOpen={openRequest} subTab={pickupSubTab} setSubTab={setPickupSubTab} />}
-          {tab === "payments" && <PaymentsTab onOpen={openRequest} />}
-          {tab === "workers" && <WorkersTab profile={profile} openId={openWorkerId} onOpen={openWorker} onBack={goBack} onOpenRequest={openRequest} />}
-          {tab === "services" && <ServicesTab />}
-          {tab === "gallery" && <GalleryTab profile={profile} />}
-          {tab === "reviews" && <ReviewsTab profile={profile} />}
-          {tab === "feedback" && <FeedbackTab />}
-          {tab === "settings" && <SettingsTab profile={profile} />}
-          {tab === "legal" && <LegalPagesTab />}
-          {tab === "activity" && <ActivityTab profile={profile} />}
+          {current === "dashboard" && <DashboardTab onOpen={openRequest} onStatus={(key) => { setRequestFilter(key); goTo("requests"); }} onPickups={() => goTo("pickups")} />}
+          {current === "myjobs" && <MyJobs profile={profile} onOpen={openRequest} />}
+          {current === "messages" && <MessagesTab profile={profile} />}
+          {current === "requests" && <RequestsTab filter={requestFilter} setFilter={setRequestFilter} onOpen={openRequest} />}
+          {current === "customers" && <CustomersTab onOpen={openCustomer} />}
+          {current === "analytics" && <AnalyticsTab />}
+          {current === "pickups" && <PickupsTab profile={profile} onOpen={openRequest} subTab={pickupSubTab} setSubTab={setPickupSubTab} />}
+          {current === "payments" && <PaymentsTab onOpen={openRequest} />}
+          {current === "workers" && <WorkersTab profile={profile} openId={openWorkerId} onOpen={openWorker} onBack={goBack} onOpenRequest={openRequest} />}
+          {current === "services" && <ServicesTab />}
+          {current === "gallery" && <GalleryTab profile={profile} />}
+          {current === "reviews" && <ReviewsTab profile={profile} />}
+          {current === "feedback" && <FeedbackTab />}
+          {current === "settings" && <SettingsTab profile={profile} />}
+          {current === "legal" && <LegalPagesTab />}
+          {current === "activity" && <ActivityTab profile={profile} />}
           </>}
         </div>
       </div>
@@ -230,7 +245,7 @@ export default function AdminDashboard() {
             </div>
             <nav style={{ padding: 12, overflowY: "auto", flex: 1 }}>{navItems(true)}</nav>
             <div style={{ borderTop: "1px solid #EEF2F7", padding: 12 }}>
-              <button onClick={async () => { await signOut(); nav("/admin"); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8, background: "none", border: "none", cursor: "pointer", color: "#B23131", fontWeight: 600, fontSize: 13.5 }}>
+              <button onClick={async () => { await signOut(); nav(signInPath); }} style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", padding: "10px 12px", borderRadius: 8, background: "none", border: "none", cursor: "pointer", color: "#B23131", fontWeight: 600, fontSize: 13.5 }}>
                 <LogOut size={16} /> Logout
               </button>
             </div>
@@ -390,7 +405,7 @@ function RequestsTab({ filter, setFilter, onOpen }) {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState("");
-  const [sort, setSort] = useState("urgent");
+  const [sort, setSort] = useState("newest");
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("service_requests").select("*, services(name)").order("created_at", { ascending: false });
@@ -488,11 +503,7 @@ function PickupsTab({ profile, onOpen, subTab, setSubTab }) {
 
   if (loading) return <Spinner />;
 
-  const pickups = rows.filter((r) => r.fulfillment_type === "pickup" && r.status !== "completed" && r.status !== "cancelled" && (!pickNowOnly || r.pickup_now))
-    .sort((a, b) => {
-      const aUrgent = a.pickup_now, bUrgent = b.pickup_now;
-      return aUrgent === bUrgent ? 0 : aUrgent ? -1 : 1;
-    });
+  const pickups = rows.filter((r) => r.fulfillment_type === "pickup" && r.status !== "completed" && r.status !== "cancelled" && (!pickNowOnly || r.pickup_now));
   // Only requests the CUSTOMER explicitly asked to have delivered back —
   // chosen via the "Deliver It To Me" option once their laundry is ready.
   // Anything else (customer picking up themselves, or not yet decided)
@@ -675,7 +686,7 @@ function AddWorkerModal({ onClose, onCreated }) {
   return (
     <div role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, background: "rgba(16,42,114,0.4)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <form onSubmit={submit} role="dialog" aria-modal="true" style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 420, padding: 22, maxHeight: "88vh", overflowY: "auto" }}>
-        <H2>Add Worker</H2>
+        <H2>Add staff</H2>
         {err && <div style={{ background: "#FCE8E8", color: "#B23131", padding: 10, borderRadius: 8, fontSize: 13, marginBottom: 12 }}>{err}</div>}
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <Field label="Full name" required><TextInput value={form.full_name} onChange={(e) => set("full_name", e.target.value)} /></Field>
@@ -691,7 +702,7 @@ function AddWorkerModal({ onClose, onCreated }) {
         </div>
         <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
           <Button type="button" variant="secondary" full onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button type="submit" variant="primary" full disabled={busy}>{busy ? "Creating…" : "Create Worker"}</Button>
+          <Button type="submit" variant="primary" full disabled={busy}>{busy ? "Creating…" : "Create account"}</Button>
         </div>
       </form>
     </div>
@@ -787,10 +798,11 @@ function WorkersTab({ profile, openId, onOpen, onBack, onOpenRequest }) {
           onReset={setResetTarget} onToggle={(worker) => setConfirmTarget({ worker, action: worker.is_active ? "pause" : "reactivate" })} />
       ) : (
         <>
-          <H2>Workers</H2>
-          {profile.role === "admin" && <Button variant="primary" style={{ marginBottom: 16 }} onClick={() => setShowAdd(true)}>+ Add Worker</Button>}
+          <H2>Staff</H2>
+          <AutoAssign />
+          {profile.role === "admin" && <Button variant="primary" style={{ marginBottom: 16 }} onClick={() => setShowAdd(true)}>+ Add worker or manager</Button>}
           {workers.length === 0 ? (
-            <EmptyState title="No workers yet" desc="Add your first worker to start assigning pickup and laundry tasks." />
+            <EmptyState title="No staff yet" desc="Add your first worker to start assigning pickup and laundry tasks." />
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {workers.map((w) => (
@@ -813,7 +825,7 @@ function WorkersTab({ profile, openId, onOpen, onBack, onOpenRequest }) {
           )}
         </>
       )}
-      {showAdd && <AddWorkerModal onClose={() => setShowAdd(false)} onCreated={(w) => { load(); setSuccess({ title: "Worker added", detail: `${w.full_name.trim()} can sign in at ${window.location.origin}/staff\n${w.email.trim()}\nPassword: ${w.temp_password}` }); }} />}
+      {showAdd && <AddWorkerModal onClose={() => setShowAdd(false)} onCreated={(w) => { load(); setSuccess({ title: "Account added", detail: `${w.full_name.trim()} can sign in at ${window.location.origin}/staff\n${w.email.trim()}\nPassword: ${w.temp_password}` }); }} />}
       {success && <Success {...success} onDone={() => setSuccess(null)} />}
       {resetTarget && <ResetPasswordModal worker={resetTarget} onClose={() => setResetTarget(null)} onDone={(password) => { load(); setSuccess({ title: "Password reset", detail: `${resetTarget.full_name}: ${password}` }); }} />}
       {confirmTarget && (
@@ -1268,7 +1280,8 @@ const SETTINGS_SECTIONS = [
   { key: "areas", label: "Areas", icon: MapPinOff, anim: "sp-ring", intro: "Block counties or constituencies you don't pick up from. Drop-off is not affected." },
 ];
 
-function SettingsTab() {
+function SettingsTab({ profile }) {
+  const sections = SETTINGS_SECTIONS.filter((x) => profile.role === "admin" || !["links", "areas"].includes(x.key));
   const [settings, setSettings] = useState(null);
   const [socials, setSocials] = useState({}); // platform -> { url, is_active }
   const [section, setSection] = useState("business");
@@ -1325,7 +1338,7 @@ function SettingsTab() {
       <H2>Business Profile</H2>
       <div style={{ maxWidth: 480 }}>
         <div className="sp-tabs" role="tablist">
-          {SETTINGS_SECTIONS.map(({ key, label, icon: TabIcon }) => (
+          {sections.map(({ key, label, icon: TabIcon }) => (
             <button key={key} type="button" role="tab" aria-selected={section === key} className="sp-tab" onClick={() => setSection(key)}>
               <TabIcon size={18} />{label}
             </button>

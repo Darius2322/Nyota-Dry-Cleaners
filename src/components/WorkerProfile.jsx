@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Phone, MessageCircle, KeyRound, Pause, Play, Pencil, ChevronRight } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { C, fmtDate, fmtDateTime, lastSeen, normalizeKenyanPhone } from "../lib/constants";
+import { AccessSettings } from "./AccessSettings";
 import { Button, Section, Badge, Field, TextInput, Select, Spinner, EmptyState, Avatar } from "./UI";
 
 const card = { background: "#fff", border: "1px solid #E7ECF6", borderRadius: 16, padding: 16, marginBottom: 12 };
@@ -91,11 +92,12 @@ export function WorkerProfile({ id, version, busy, onBack, onOpenRequest, onSave
         </div>
 
         <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-          {[["about", "Details"], ["customers", "Served"], ["jobs", "Jobs"], ["activity", "Activity"]].map(([key, label]) => (
+          {[["about", "Details"], ["access", "Access"], ["customers", "Served"], ["jobs", "Jobs"], ["activity", "Activity"]].map(([key, label]) => (
             <Button key={key} variant={tab === key ? "primary" : "subtle"} onClick={() => setTab(key)} style={{ flex: 1, padding: "9px 4px", fontSize: 13 }}>{label}</Button>
           ))}
         </div>
 
+        {tab === "access" && <AccessSettings key={`${w.id}-${w.role}`} id={w.id} />}
         {tab === "about" && (
           <div style={card}>
             {[["Email (login)", w.email], ["Phone", w.phone], ["Joined", fmtDate(w.created_at)], ["Last sign in", w.last_sign_in_at ? fmtDateTime(w.last_sign_in_at) : "Never"], ["Last seen", lastSeen(w.last_seen_at)],

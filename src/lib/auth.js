@@ -17,6 +17,10 @@ export function useStaffSession() {
         return;
       }
       const { data: profile } = await supabase.from("profiles").select("*").eq("id", session.user.id).single();
+      if (profile) {
+        const { data: rows } = await supabase.from("staff_permissions").select("permission_key").eq("profile_id", profile.id);
+        profile.permissions = (rows || []).map((r) => r.permission_key);
+      }
       if (mounted) setState({ loading: false, session, profile });
     }
 

@@ -14,7 +14,6 @@ import { AboutPage, PickupDeliveryPage, ContactPage, FAQPage, PrivacyPage, Terms
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
 import WorkerLogin from "./pages/WorkerLogin";
-import WorkerDashboard from "./pages/WorkerDashboard";
 
 function PublicLayout({ children }) {
   return (
@@ -85,7 +84,7 @@ function Shell() {
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
         <Route path="/worker/login" element={<WorkerLogin />} />
         <Route path="/staff" element={<WorkerLogin />} />
-        <Route path="/worker/dashboard" element={<WorkerDashboard />} />
+        <Route path="/worker/dashboard" element={<AdminDashboard />} />
       </Routes>
     </PageTransition>
   );

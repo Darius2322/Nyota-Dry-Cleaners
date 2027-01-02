@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabaseClient";
 import { serviceLabel, C, STATUS_FLOW, STATUS_LABEL, fmtDate, fmtDateTime, normalizeKenyanPhone } from "../lib/constants";
 import { Button, Section, Badge, Select, TextInput, Spinner, EmptyState, Field, Avatar } from "./UI";
 import { CustomerSettings } from "./Customers";
+import { can } from "../lib/access";
 
 const TABS = [
   ["overview", "Overview", LayoutList], ["items", "Items", Shirt], ["logistics", "Pickup", Truck],
@@ -42,7 +43,7 @@ export function RequestDetail({ id, profile, onBack }) {
       supabase.from("service_requests").select("*, services(name)").eq("id", id).single(),
       supabase.from("request_items").select("*").eq("request_id", id),
       supabase.from("request_status_history").select("*").eq("request_id", id).order("created_at"),
-      supabase.from("profiles").select("id,full_name").eq("role", "worker").eq("is_active", true),
+      supabase.from("profiles").select("id,full_name,role").neq("role", "admin").eq("is_active", true),
     ]);
     setR(req.data);
     setMissing(!req.data);
@@ -67,8 +68,10 @@ export function RequestDetail({ id, profile, onBack }) {
   }
 
   async function assignWorker(workerId) {
-    const ok = await change({ assigned_worker_id: workerId || null }, "worker_assigned", { workerId });
-    if (ok && workerId) await supabase.from("notifications").insert({ recipient_id: workerId, type: "pickup_assigned", title: "New request assigned to you", related_request_id: id });
+    setError("");
+    const { data, error: failed } = await supabase.rpc("assign_request", { p_request: id, p_worker: workerId || null });
+    if (failed || data !== "ok") setError(failed?.message || data);
+    await load();
   }
 
   const back = <Button variant="subtle" onClick={onBack} style={{ padding: "8px 13px", fontSize: 13, marginBottom: 14 }}><ArrowLeft size={15} /> Back</Button>;
@@ -79,6 +82,13 @@ export function RequestDetail({ id, profile, onBack }) {
   const trackLink = `${window.location.origin}/track?request=${r.public_request_number}`;
   const service = serviceLabel(r.services?.name, r.custom_service);
   const paid = r.payment_status === "paid";
+  const editor = can(profile, "requests.update_status");
+  const money = editor || can(profile, "payments.view");
+  const mine = r.assigned_worker_id === profile.id;
+  // a worker without extra access moves their own job forward one step at a time
+  const at = STATUS_FLOW.findIndex((s) => s.key === r.status);
+  const steps = editor ? [...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }] : STATUS_FLOW.slice(Math.max(at, 0), at + 2);
+  const assignee = workers.find((w) => w.id === r.assigned_worker_id);
 
   return (
     <Section style={{ padding: "16px 16px 48px", background: C.paleBlue, minHeight: "100%" }}>
@@ -106,27 +116,33 @@ export function RequestDetail({ id, profile, onBack }) {
           <div className="req-card">
             <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Manage</div>
               <Field label="Status">
-                <Select value={r.status} onChange={(e) => change({ status: e.target.value }, "request_status_changed", { status: e.target.value })}>
-                  {[...STATUS_FLOW, { key: "cancelled", label: "Cancelled" }].map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                <Select aria-label="Status" value={r.status} disabled={!editor && !mine} onChange={(e) => change({ status: e.target.value }, "request_status_changed", { status: e.target.value })}>
+                  {(steps.some((s) => s.key === r.status) ? steps : [{ key: r.status, label: STATUS_LABEL[r.status] }]).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                 </Select>
               </Field>
-              <Field label="Assigned worker">
-                <Select value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(e.target.value)}>
-                  <option value="">Unassigned</option>
-                  {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}</option>)}
-                </Select>
+              <Field label="Assigned to">
+                {can(profile, "requests.assign_worker") ? (
+                  <Select aria-label="Assigned to" value={r.assigned_worker_id || ""} onChange={(e) => assignWorker(e.target.value)}>
+                    <option value="">Unassigned</option>
+                    {workers.map((w) => <option key={w.id} value={w.id}>{w.full_name}{w.role === "manager" ? " (manager)" : ""}</option>)}
+                  </Select>
+                ) : <div style={{ fontWeight: 700, color: C.navy, fontSize: 14 }}>{mine ? "You" : assignee?.full_name || "Unassigned"}</div>}
               </Field>
-              <Field label="Amount (KES)">
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  <TextInput style={{ flex: "1 1 90px", width: "auto" }} type="number" min="0" inputMode="numeric" value={amount ?? r.amount ?? ""} onChange={(e) => setAmount(e.target.value)} />
-                  <Button variant="secondary" disabled={amount === null} onClick={async () => { const value = amount === "" ? null : Number(amount); if (await change({ amount: value }, "amount_set", { amount: value })) setAmount(null); }}>Save</Button>
-                </div>
-              </Field>
-              <Button variant={paid ? "secondary" : "primary"} full onClick={() => change({ payment_status: paid ? "unpaid" : "paid" }, paid ? "payment_marked_unpaid" : "payment_marked_paid")}>
-                {paid ? "✓ Paid — Undo" : "Mark Paid"}
-              </Button>
+              {money && (
+                <>
+                  <Field label="Amount (KES)">
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                      <TextInput style={{ flex: "1 1 90px", width: "auto" }} type="number" min="0" inputMode="numeric" value={amount ?? r.amount ?? ""} onChange={(e) => setAmount(e.target.value)} />
+                      <Button variant="secondary" disabled={amount === null} onClick={async () => { const value = amount === "" ? null : Number(amount); if (await change({ amount: value }, "amount_set", { amount: value })) setAmount(null); }}>Save</Button>
+                    </div>
+                  </Field>
+                  <Button variant={paid ? "secondary" : "primary"} full onClick={() => change({ payment_status: paid ? "unpaid" : "paid" }, paid ? "payment_marked_unpaid" : "payment_marked_paid")}>
+                    {paid ? "✓ Paid — Undo" : "Mark Paid"}
+                  </Button>
+                </>
+              )}
               {error && <div style={{ color: "#B23131", fontSize: 13, marginTop: 10 }}>Not saved: {error}</div>}
-            {profile.role === "admin" && r.customer_id && (
+            {can(profile, "customers.manage") && r.customer_id && (
               <Button variant={showSettings ? "primary" : "subtle"} full onClick={() => setShowSettings((v) => !v)} style={{ marginTop: 10 }}><Settings size={16} /> Settings</Button>
             )}
           </div>
@@ -137,7 +153,7 @@ export function RequestDetail({ id, profile, onBack }) {
           .req-card select, .req-card input { min-width: 0; max-width: 100%; }
           @media (min-width: 700px) { .req-head { gap: 14px; } .req-card { padding: 18px; } }
         `}</style>
-        {showSettings && r.customer_id && <CustomerSettings accountId={r.customer_id} onChanged={load} />}
+        {showSettings && can(profile, "customers.manage") && r.customer_id && <CustomerSettings accountId={r.customer_id} onChanged={load} />}
 
         <div role="tablist" style={{ display: "grid", gridTemplateColumns: `repeat(${TABS.length}, 1fr)`, gap: 3, background: "#E7ECF6", padding: 4, borderRadius: 14, marginBottom: 14 }}>
           {TABS.map(([key, label, Icon]) => (
