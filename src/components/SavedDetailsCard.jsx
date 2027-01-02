@@ -3,11 +3,14 @@ import { supabase } from "../lib/supabaseClient";
 import { C } from "../lib/constants";
 import { writeSaved, DETAIL_FIELDS } from "../lib/savedDetails";
 import { Button, Field, TextInput, TextArea } from "./UI";
+import { useAreas } from "../lib/areas";
+import { AreaPicker } from "./AreaPicker";
 
 // The pickup address a signed-in customer asked us to remember.
 export function SavedDetailsCard({ token, account }) {
   const [details, setDetails] = useState(undefined); // undefined while loading
   const [message, setMessage] = useState("");
+  const { areas, blocked, failed } = useAreas();
 
   useEffect(() => {
     supabase.rpc("customer_saved_details", { p_token: token }).then(({ data }) => setDetails(data || null));
@@ -34,6 +37,7 @@ export function SavedDetailsCard({ token, account }) {
       <div style={{ fontWeight: 800, color: C.navy, marginBottom: 10 }}>Saved pickup address</div>
       {details ? (
         <>
+          <AreaPicker areas={areas} blocked={blocked} failed={failed} county={details.pickupCounty} constituency={details.pickupConstituency} ward={details.pickupWard} onChange={(patch) => { setDetails((d) => ({ ...d, ...patch })); setMessage(""); }} />
           <Field label="Area / estate"><TextInput value={details.pickupArea || ""} onChange={set("pickupArea")} /></Field>
           <Field label="Specific location"><TextInput value={details.pickupLocation || ""} onChange={set("pickupLocation")} /></Field>
           <Field label="Directions" hint="Optional"><TextArea value={details.pickupDirections || ""} onChange={set("pickupDirections")} /></Field>

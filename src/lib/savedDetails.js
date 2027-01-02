@@ -3,7 +3,7 @@ const KEY = "kings-saved-details";
 export const CUSTOMER_SESSION = "kings-customer"; // sessionStorage token from the Track page
 
 export const DETAIL_FIELDS = ["name", "phone", "email", "fulfillment", "pickupCounty", "pickupConstituency", "pickupWard",
-  "pickupArea", "pickupLocation", "pickupDirections", "pickupLat", "pickupLng", "pickupAccuracy"];
+  "pickupArea", "pickupLocation", "pickupDirections", "locationMode", "pickupLat", "pickupLng", "pickupAccuracy"];
 
 export function readSaved() {
   try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }

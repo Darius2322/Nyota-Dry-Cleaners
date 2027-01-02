@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Check, ChevronLeft, ChevronRight, Loader2, AlertCircle, Phone, MessageCircle, MapPin, Zap, LocateFixed } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2, AlertCircle, Phone, MessageCircle, MapPin, Zap, LocateFixed, PencilLine } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
-import { C, BRAND, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, KENYA_COUNTIES, normalizeKenyanPhone } from "../lib/constants";
+import { C, BRAND, ITEM_TYPES, STAIN_TYPES, MATERIAL_TYPES, normalizeKenyanPhone } from "../lib/constants";
 import { useBusinessSettings } from "../lib/useBusinessSettings";
-import { Button, Chip, Field, TextInput, TextArea, Select, SearchableSelect, Section, Eyebrow, H2, Spinner } from "../components/UI";
+import { Button, Chip, Field, TextInput, TextArea, Select, Section, Eyebrow, H2, Spinner } from "../components/UI";
 import { SERVICES as SERVICE_ICONS } from "./Services";
 import { readSaved, writeSaved, customerToken, pickDetails, usable } from "../lib/savedDetails";
+import { useAreas, isBlocked } from "../lib/areas";
+import { AreaPicker } from "../components/AreaPicker";
+import { ReturningCustomer } from "../components/ReturningCustomer";
 
 const STEP_LABELS = ["Service", "Details", "Fulfillment", "Contact", "Review"];
 
@@ -91,6 +94,7 @@ export default function Booking() {
       pickupLat: null,
       pickupLng: null,
       pickupAccuracy: null,
+      locationMode: "",
       name: "",
       phone: "",
       email: "",
@@ -106,6 +110,14 @@ export default function Booking() {
     };
   });
   const [hasSaved, setHasSaved] = useState(() => !!readSaved());
+  const [signedIn, setSignedIn] = useState(false);
+  const { areas, blocked, failed: areasFailed } = useAreas();
+
+  function fillFrom(account, saved) {
+    setSignedIn(true);
+    if (saved) setHasSaved(true);
+    setData((d) => ({ ...d, ...usable(saved), name: saved?.name || account.name, phone: saved?.phone || account.phone, email: saved?.email || account.email || "", saveDetails: true }));
+  }
 
   // Signed in on the Track page? Their saved details follow them to this phone.
   useEffect(() => {
@@ -113,6 +125,7 @@ export default function Booking() {
     if (!token || readSaved()) return;
     supabase.rpc("customer_saved_details", { p_token: token }).then(({ data: details }) => {
       if (!details) return;
+      setSignedIn(true);
       setHasSaved(true);
       setData((d) => {
         // never overwrite something they have already typed
@@ -125,9 +138,10 @@ export default function Booking() {
   function forgetSaved() {
     writeSaved(null);
     setHasSaved(false);
+    setSignedIn(false);
     const token = customerToken();
     if (token) supabase.rpc("customer_save_details", { p_token: token, p_details: null }).then(() => {});
-    setData((d) => ({ ...d, saveDetails: false, name: "", phone: "", email: "", fulfillment: "dropoff", pickupCounty: "", pickupConstituency: "", pickupWard: "", pickupArea: "", pickupLocation: "", pickupDirections: "", pickupLat: null, pickupLng: null, pickupAccuracy: null }));
+    setData((d) => ({ ...d, saveDetails: false, name: "", phone: "", email: "", fulfillment: "dropoff", pickupCounty: "", pickupConstituency: "", pickupWard: "", pickupArea: "", pickupLocation: "", pickupDirections: "", pickupLat: null, pickupLng: null, pickupAccuracy: null, locationMode: "" }));
   }
 
   // Generated once per booking attempt and sent with the submission so a
@@ -165,7 +179,7 @@ export default function Booking() {
         setLocating(false);
       },
       () => {
-        setLocationError("We couldn't get your location. You can still enter it manually below.");
+        setLocationError("We couldn't get your location. Try again, or enter your details manually.");
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 12000 }
@@ -201,16 +215,24 @@ export default function Booking() {
   const service = services.find((s) => s.slug === data.serviceSlug);
   const normalizedPhone = normalizeKenyanPhone(data.phone);
 
+  const mode = data.locationMode || (data.pickupArea && data.pickupLocation ? "manual" : "");
+  const areaClosed = !!data.pickupCounty && isBlocked(blocked, data.pickupCounty, data.pickupConstituency);
+  const addressOk = !!areas?.[data.pickupCounty]?.[data.pickupConstituency] && !areaClosed
+    && (mode === "gps" ? data.pickupLat != null : mode === "manual" ? !!(data.pickupArea.trim() && data.pickupLocation.trim()) : false);
+  const hasTiming = !!(data.pickupNow || (data.pickupDate && data.pickupTime.trim()));
+  const contactOk = data.name.trim().length > 1 && normalizedPhone.length >= 12;
+  // A returning customer with everything on file goes from the items straight to the review.
+  const quick = (hasSaved || signedIn) && contactOk && (data.fulfillment === "dropoff" || addressOk);
+
   function canNext() {
     if (step === 0) return !!data.serviceSlug && (data.serviceSlug !== "other" || data.customService.trim().length > 2);
-    if (step === 2) {
-      if (data.fulfillment === "dropoff") return true;
-      const hasTiming = data.pickupNow || (data.pickupDate && data.pickupTime.trim());
-      return data.pickupArea.trim() && data.pickupLocation.trim() && hasTiming;
-    }
-    if (step === 3) return data.name.trim().length > 1 && normalizedPhone.length >= 12;
+    if (step === 2) return data.fulfillment === "dropoff" || (addressOk && hasTiming);
+    if (step === 3) return contactOk;
     return true;
   }
+  const canSubmit = contactOk && (data.fulfillment === "dropoff" || (addressOk && hasTiming));
+  const goNext = () => setStep((s) => (quick && s >= 1 ? 4 : s + 1));
+  const goBack = () => setStep((s) => (quick && s >= 2 ? 1 : s - 1));
 
   async function submit() {
     if (submitting) return; // guards against a double-tap firing two submits before state updates
@@ -219,6 +241,9 @@ export default function Booking() {
     try {
       const stainNotes = [...data.stains, data.stainOther.trim()].filter(Boolean).join(", ");
       const isPickup = data.fulfillment === "pickup";
+      // With a shared GPS pin the typed address is optional, so fill it from the chosen area.
+      const pickupArea = data.pickupArea.trim() || data.pickupWard || data.pickupConstituency;
+      const pickupLocation = data.pickupLocation.trim() || "Precise location shared (see map)";
 
       let preferredDateTime = null;
       if (isPickup && data.pickupNow) {
@@ -249,8 +274,8 @@ export default function Booking() {
         p_stain_notes: stainNotes || null,
         p_general_notes: data.generalNotes.trim() || null,
         p_fulfillment_type: data.fulfillment,
-        p_pickup_area: isPickup ? data.pickupArea.trim() : null,
-        p_pickup_location: isPickup ? data.pickupLocation.trim() : null,
+        p_pickup_area: isPickup ? pickupArea : null,
+        p_pickup_location: isPickup ? pickupLocation : null,
         p_pickup_directions: isPickup ? data.pickupDirections.trim() : null,
         p_pickup_date: isPickup && !data.pickupNow ? data.pickupDate : null,
         p_pickup_time: isPickup && !data.pickupNow ? data.pickupTime.trim() : null,
@@ -290,11 +315,45 @@ export default function Booking() {
       });
     } catch (e) {
       console.error(e);
-      setError("We couldn't submit your request. Please check your connection and try again, or WhatsApp us directly.");
+      setError(String(e?.message).includes("AREA_BLOCKED") ? "Sorry, we don't pick up from that area at the moment. Change the area, or choose to drop off." : "We couldn't submit your request. Please check your connection and try again, or WhatsApp us directly.");
     } finally {
       setSubmitting(false);
     }
   }
+
+  const timing = (
+                <Field label="When should we pick up?" required>
+                  <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+                    <button type="button" onClick={() => set("pickupNow", true)} style={{
+                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "13px 16px", borderRadius: 10, cursor: "pointer",
+                      border: `2px solid ${data.pickupNow ? "#B23131" : "#E7ECF6"}`, background: data.pickupNow ? "#FCE8E8" : "#fff", color: data.pickupNow ? "#B23131" : C.navy, fontWeight: 700, fontSize: 14,
+                    }}><Zap size={16} /> Pick Now</button>
+                    <button type="button" onClick={() => set("pickupNow", false)} style={{
+                      flex: 1, padding: "13px 16px", borderRadius: 10, cursor: "pointer",
+                      border: `2px solid ${!data.pickupNow ? C.royal : "#E7ECF6"}`, background: !data.pickupNow ? C.paleBlue : "#fff", color: C.navy, fontWeight: 700, fontSize: 14,
+                    }}>Schedule a Time</button>
+                  </div>
+                  {data.pickupNow ? (
+                    <div style={{ background: "#FCE8E8", color: "#B23131", borderRadius: 10, padding: 12, fontSize: 13.5, fontWeight: 600 }}>🔴 Pickup requested now — as soon as our team can get to you.</div>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
+                      <Field label="Preferred date" required>
+                        <TextInput type="date" value={data.pickupDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => set("pickupDate", e.target.value)} />
+                      </Field>
+                      <Field label="Preferred time" required hint="Any time that works for you">
+                        <TextInput type="time" value={data.pickupTime} onChange={(e) => set("pickupTime", e.target.value)} />
+                      </Field>
+                    </div>
+                  )}
+                </Field>
+  );
+
+  const saveBox = (
+            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", background: C.paleBlue, borderRadius: 12, padding: 14, fontSize: 13.5, color: C.navy }}>
+              <input type="checkbox" checked={!!data.saveDetails} onChange={(e) => set("saveDetails", e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
+              <span><b>Save my details for next time</b><br /><span style={{ fontSize: 12.5, color: "#6B7695" }}>Name, phone and pickup address, so you don't have to type them again.</span></span>
+            </label>
+  );
 
   if (loadingServices) return <Spinner label="Loading services…" />;
 
@@ -319,9 +378,11 @@ export default function Booking() {
         <H2>Let's get your laundry sorted</H2>
         <StepProgress step={step} />
 
-        {hasSaved && step < 4 && (
+        {step === 0 && !hasSaved && !signedIn && <ReturningCustomer onSignedIn={fillFrom} />}
+
+        {(hasSaved || signedIn) && step < 4 && (
           <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 12, padding: 12, marginBottom: 18, fontSize: 13, color: "#0C5C31" }}>
-            <b>Your saved details are filled in.</b> Just tap Continue, or change anything.
+            <b>Your details are filled in.</b> {quick ? "Choose your service and items, then send." : "Just tap Continue, or change anything."}
             <div style={{ display: "flex", gap: 14, marginTop: 8 }}>
               {data.serviceSlug && [["Change address", 2], ["Change name or phone", 3]].map(([label, to]) => (
                 <button key={to} type="button" onClick={() => setStep(to)} style={{ background: "none", border: "none", padding: 0, fontWeight: 700, color: C.royal, cursor: "pointer", fontSize: 13 }}>{label}</button>
@@ -443,69 +504,45 @@ export default function Booking() {
               </div>
             ) : (
               <>
-                <Field label="County" hint="Search and select — helps us route your pickup correctly">
-                  <SearchableSelect value={data.pickupCounty} onChange={(v) => set("pickupCounty", v)} options={KENYA_COUNTIES} placeholder="Search county…" />
-                </Field>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                  <Field label="Constituency" hint="Optional">
-                    <TextInput value={data.pickupConstituency} onChange={(e) => set("pickupConstituency", e.target.value)} placeholder="e.g. Kitutu Chache South" />
-                  </Field>
-                  <Field label="Ward" hint="Optional">
-                    <TextInput value={data.pickupWard} onChange={(e) => set("pickupWard", e.target.value)} placeholder="e.g. Nyaribari" />
-                  </Field>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+                  {[["gps", "Use my precise location", LocateFixed], ["manual", "Enter details manually", PencilLine]].map(([key, label, Icon]) => (
+                    <button key={key} type="button" aria-pressed={mode === key} onClick={() => { set("locationMode", key); if (key === "gps" && data.pickupLat == null) useMyLocation(); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "16px 8px", borderRadius: 12, cursor: "pointer", border: `2px solid ${mode === key ? C.royal : "#E7ECF6"}`, background: mode === key ? C.paleBlue : "#fff", color: C.navy, fontWeight: 700, fontSize: 13, textAlign: "center" }}>
+                      <Icon size={22} color={C.royal} />{label}
+                    </button>
+                  ))}
                 </div>
-                <Field label="Pickup area / estate" required hint='e.g. "Nyanchwa" or "Daraja Mbili"'>
-                  <TextInput value={data.pickupArea} onChange={(e) => set("pickupArea", e.target.value)} placeholder="Area" />
-                </Field>
-                <Field label="Specific pickup location" required hint="Landmark or detailed place name">
-                  <TextInput value={data.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} placeholder="e.g. Near Kisii Eye Hospital, blue gate" />
-                </Field>
-                <Field label="Additional pickup directions" hint="Optional — anything that helps our team find you">
-                  <TextArea value={data.pickupDirections} onChange={(e) => set("pickupDirections", e.target.value)} placeholder="e.g. Call me when you reach the main road. The house has a blue gate." />
-                </Field>
 
-                <Field label="Precise location" hint="Optional — helps our rider find you faster">
-                  {data.pickupLat != null ? (
-                    <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 10, padding: 12, fontSize: 13, color: "#0C7A3D", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                      <span>📍 Location detected{data.pickupAccuracy ? ` — accuracy: approximately ${Math.round(data.pickupAccuracy)}m` : ""}</span>
-                      <button type="button" onClick={useMyLocation} style={{ background: "none", border: "none", color: "#0C7A3D", fontWeight: 700, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}>Try Again</button>
-                    </div>
-                  ) : (
-                    <Button variant="secondary" onClick={useMyLocation} disabled={locating}>
-                      {locating ? <><Loader2 size={15} className="spin" /> Getting location…</> : <><LocateFixed size={15} /> Use My Current Location</>}
-                    </Button>
-                  )}
-                  {locationError && <div style={{ fontSize: 12, color: "#B23131", marginTop: 6 }}>{locationError}</div>}
-                  {data.pickupLat == null && !locationError && (
-                    <div style={{ fontSize: 12, color: "#8792A8", marginTop: 6 }}>Allow location access to help us find your pickup location more accurately. We only ask when you tap the button above.</div>
-                  )}
-                </Field>
-
-                <Field label="When should we pick up?" required>
-                  <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
-                    <button type="button" onClick={() => set("pickupNow", true)} style={{
-                      flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "13px 16px", borderRadius: 10, cursor: "pointer",
-                      border: `2px solid ${data.pickupNow ? "#B23131" : "#E7ECF6"}`, background: data.pickupNow ? "#FCE8E8" : "#fff", color: data.pickupNow ? "#B23131" : C.navy, fontWeight: 700, fontSize: 14,
-                    }}><Zap size={16} /> Pick Now</button>
-                    <button type="button" onClick={() => set("pickupNow", false)} style={{
-                      flex: 1, padding: "13px 16px", borderRadius: 10, cursor: "pointer",
-                      border: `2px solid ${!data.pickupNow ? C.royal : "#E7ECF6"}`, background: !data.pickupNow ? C.paleBlue : "#fff", color: C.navy, fontWeight: 700, fontSize: 14,
-                    }}>Schedule a Time</button>
+                {mode === "gps" && (
+                  <div style={{ marginBottom: 16 }}>
+                    {locating ? <div style={{ fontSize: 13, color: C.royal }}><Loader2 size={15} className="spin" /> Getting your location…</div> : data.pickupLat != null ? (
+                      <div style={{ background: "#E4F9EC", border: "1px solid #BFEAD0", borderRadius: 10, padding: 12, fontSize: 13, color: "#0C7A3D", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                        <span>📍 Location captured{data.pickupAccuracy ? `, within about ${Math.round(data.pickupAccuracy)}m` : ""}</span>
+                        <button type="button" onClick={useMyLocation} style={{ background: "none", border: "none", color: "#0C7A3D", fontWeight: 700, fontSize: 12.5, cursor: "pointer", textDecoration: "underline" }}>Update</button>
+                      </div>
+                    ) : <Button variant="secondary" full onClick={useMyLocation}><LocateFixed size={15} /> Try again</Button>}
+                    {locationError && <div style={{ fontSize: 12.5, color: "#B23131", marginTop: 6 }}>{locationError}</div>}
                   </div>
-                  {data.pickupNow ? (
-                    <div style={{ background: "#FCE8E8", color: "#B23131", borderRadius: 10, padding: 12, fontSize: 13.5, fontWeight: 600 }}>🔴 Pickup requested now — as soon as our team can get to you.</div>
-                  ) : (
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                      <Field label="Preferred date" required>
-                        <TextInput type="date" value={data.pickupDate} min={new Date().toISOString().slice(0, 10)} onChange={(e) => set("pickupDate", e.target.value)} />
-                      </Field>
-                      <Field label="Preferred time" required hint="Any time that works for you">
-                        <TextInput type="time" value={data.pickupTime} onChange={(e) => set("pickupTime", e.target.value)} />
-                      </Field>
-                    </div>
-                  )}
-                </Field>
-                <div style={{ fontSize: 12.5, color: "#8792A8", marginTop: -6 }}>We'll contact you to confirm the pickup details.</div>
+                )}
+
+                {mode && (
+                  <>
+                    <AreaPicker areas={areas} blocked={blocked} failed={areasFailed} county={data.pickupCounty} constituency={data.pickupConstituency} ward={data.pickupWard} onChange={(patch) => setData((d) => ({ ...d, ...patch }))} />
+                    {areaClosed && <div role="alert" style={{ color: "#B23131", fontSize: 13, fontWeight: 600, marginBottom: 14 }}>We don't pick up from that area at the moment. Choose another area, or drop off.</div>}
+                    <Field label="Pickup area / estate" required={mode === "manual"} hint={mode === "gps" ? "Optional" : 'e.g. "Nyanchwa" or "Daraja Mbili"'}>
+                      <TextInput value={data.pickupArea} onChange={(e) => set("pickupArea", e.target.value)} placeholder="Area" />
+                    </Field>
+                    <Field label="Specific pickup location" required={mode === "manual"} hint={mode === "gps" ? "Optional, e.g. the colour of your gate" : "Landmark or detailed place name"}>
+                      <TextInput value={data.pickupLocation} onChange={(e) => set("pickupLocation", e.target.value)} placeholder="e.g. Near Kisii Eye Hospital, blue gate" />
+                    </Field>
+                    <Field label="Additional pickup directions" hint="Optional">
+                      <TextArea value={data.pickupDirections} onChange={(e) => set("pickupDirections", e.target.value)} placeholder="e.g. Call me when you reach the main road." />
+                    </Field>
+                  </>
+                )}
+
+                {timing}
+                <div style={{ fontSize: 12.5, color: "#8792A8", marginTop: -6, marginBottom: 14 }}>We'll contact you to confirm the pickup details.</div>
+                {saveBox}
               </>
             )}
           </div>
@@ -520,10 +557,7 @@ export default function Booking() {
             </Field>
             <Field label="Email" hint="Optional"><TextInput type="email" value={data.email} onChange={(e) => set("email", e.target.value)} placeholder="you@example.com" /></Field>
 
-            <label style={{ display: "flex", gap: 10, alignItems: "flex-start", cursor: "pointer", background: C.paleBlue, borderRadius: 12, padding: 14, fontSize: 13.5, color: C.navy }}>
-              <input type="checkbox" checked={!!data.saveDetails} onChange={(e) => set("saveDetails", e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
-              <span><b>Save my details for next time</b><br /><span style={{ fontSize: 12.5, color: "#6B7695" }}>Name, phone and pickup address, so you don't have to type them again.</span></span>
-            </label>
+            {saveBox}
 
             <div style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid #EDF1F8" }}>
               <Chip active={data.hasCollector} onClick={() => set("hasCollector", !data.hasCollector)}>Someone Else Will Hand Over / Collect</Chip>
@@ -544,6 +578,7 @@ export default function Booking() {
 
         {step === 4 && (
           <div>
+            {quick && data.fulfillment === "pickup" && timing}
             <div style={{ background: "#fff", border: "1px solid #E7ECF6", borderRadius: 14, padding: 22 }}>
               {[
                 ["Service", data.serviceSlug === "other" ? `Other — ${data.customService}` : service?.name],
@@ -556,9 +591,9 @@ export default function Booking() {
                 ["Fulfillment", data.fulfillment === "dropoff" ? "Drop-off at shop" : "Pickup"],
                 ...(data.fulfillment === "pickup" ? [
                   ...(data.pickupCounty ? [["County", [data.pickupCounty, data.pickupConstituency, data.pickupWard].filter(Boolean).join(" / ")]] : []),
-                  ["Pickup area", data.pickupArea], ["Pickup location", data.pickupLocation],
+                  ["Pickup area", data.pickupArea || "—"], ["Pickup location", data.pickupLocation || "Precise location"],
                   ["Directions", data.pickupDirections || "—"],
-                  ["Pickup timing", data.pickupNow ? "🔴 As soon as possible (Pick Now)" : `${data.pickupDate} ${data.pickupTime}`],
+                  ["Pickup timing", data.pickupNow ? "🔴 As soon as possible (Pick Now)" : hasTiming ? `${data.pickupDate} ${data.pickupTime}` : "Choose above"],
                   ...(data.pickupLat != null ? [["Precise location", "Captured ✓"]] : []),
                 ] : []),
                 ["Material", data.material === "Other" ? data.customMaterial || "—" : data.material || "—"],
@@ -571,6 +606,7 @@ export default function Booking() {
                 </div>
               ))}
               <div style={{ textAlign: "right", marginTop: 14 }}>
+                {quick && <button onClick={() => setStep(2)} style={{ background: "none", border: "none", color: C.bright, fontWeight: 600, fontSize: 13, cursor: "pointer", marginRight: 14 }}>Change pickup</button>}
                 <button onClick={() => setStep(0)} style={{ background: "none", border: "none", color: C.bright, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>Edit request</button>
               </div>
             </div>
@@ -587,11 +623,11 @@ export default function Booking() {
         )}
 
         <div style={{ display: "flex", justifyContent: "space-between", marginTop: 28 }}>
-          <Button variant="ghost" onClick={() => setStep((s) => Math.max(0, s - 1))} style={{ visibility: step === 0 ? "hidden" : "visible" }}><ChevronLeft size={16} /> Back</Button>
+          <Button variant="ghost" onClick={goBack} style={{ visibility: step === 0 ? "hidden" : "visible" }}><ChevronLeft size={16} /> Back</Button>
           {step < 4 ? (
-            <Button variant="primary" disabled={!canNext()} onClick={() => setStep((s) => s + 1)}>Continue <ChevronRight size={16} /></Button>
+            <Button variant="primary" disabled={!canNext()} onClick={goNext}>Continue <ChevronRight size={16} /></Button>
           ) : (
-            <Button variant="primary" disabled={submitting} onClick={submit}>{submitting ? <><Loader2 size={16} className="spin" /> Submitting…</> : "Submit Laundry Request"}</Button>
+            <Button variant="primary" disabled={submitting || !canSubmit} onClick={submit}>{submitting ? <><Loader2 size={16} className="spin" /> Submitting…</> : "Submit Laundry Request"}</Button>
           )}
         </div>
       </div>

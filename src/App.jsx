@@ -1,4 +1,5 @@
-import React, { useLayoutEffect } from "react";
+import React, { useEffect, useLayoutEffect } from "react";
+import { logVisit } from "./lib/visits";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { NavBar, Footer, WhatsAppFloat } from "./components/Layout";
 
@@ -59,6 +60,8 @@ function PageTransition({ children }) {
 function Shell() {
   const loc = useLocation();
   const isStaff = loc.pathname.startsWith("/admin") || loc.pathname.startsWith("/worker") || loc.pathname === "/staff";
+
+  useEffect(() => { if (!isStaff) logVisit(loc.pathname); }, [loc.pathname, isStaff]);
 
   const routes = (
     <PageTransition>

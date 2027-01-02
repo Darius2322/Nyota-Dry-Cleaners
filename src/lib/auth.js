@@ -32,6 +32,17 @@ export function useStaffSession() {
     };
   }, []);
 
+  // "Last seen" on the admin's worker profiles.
+  const userId = state.session?.user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const ping = () => { if (document.visibilityState === "visible") supabase.rpc("staff_seen").then(() => {}, () => {}); };
+    ping();
+    const timer = setInterval(ping, 120000);
+    document.addEventListener("visibilitychange", ping);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", ping); };
+  }, [userId]);
+
   return state;
 }
 

@@ -68,3 +68,12 @@ export function fmtDateTime(iso) {
   // timezone, since the business and its customers operate in Kenya.
   return new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Nairobi" });
 }
+
+export function lastSeen(at) {
+  if (!at) return "Never";
+  const minutes = Math.floor((Date.now() - new Date(at).getTime()) / 60000);
+  if (minutes < 5) return "Online now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ago`;
+  return fmtDateTime(at);
+}

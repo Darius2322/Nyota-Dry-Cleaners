@@ -6,14 +6,14 @@ import { C, fmtDateTime } from "../lib/constants";
 // Loaded once by the dashboard. Realtime updates it, with a 30s check as backup.
 export function useNotifications(profile) {
   const [items, setItems] = useState([]);
-  const [unread, setUnread] = useState(0);
+  const [unreadRows, setUnreadRows] = useState([]);
   const load = useCallback(async () => {
-    const [list, count] = await Promise.all([
+    const [list, open] = await Promise.all([
       supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(30),
-      supabase.from("notifications").select("id", { count: "exact", head: true }).eq("is_read", false),
+      supabase.from("notifications").select("type,related_request_id").eq("is_read", false).limit(1000),
     ]);
     setItems(list.data || []);
-    setUnread(count.count || 0);
+    setUnreadRows(open.data || []);
   }, []);
 
   useEffect(() => {
@@ -29,7 +29,13 @@ export function useNotifications(profile) {
     await (id ? query.eq("id", id) : query.eq("is_read", false));
     load();
   }
-  return { items, unread, markRead };
+  // Opening an order clears its alerts, so the menu badges go down.
+  const markRequest = useCallback(async (requestId) => {
+    await supabase.from("notifications").update({ is_read: true }).eq("related_request_id", requestId).eq("is_read", false);
+    load();
+  }, [load]);
+  const countOf = (...types) => unreadRows.filter((n) => types.includes(n.type)).length;
+  return { items, unread: unreadRows.length, markRead, markRequest, countOf };
 }
 
 export function NotificationBell({ items, unread, markRead, onOpen }) {
